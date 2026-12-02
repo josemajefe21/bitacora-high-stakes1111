@@ -15,18 +15,18 @@ Resumen corto de los requisitos **25–47** (extensión Agenda + Instituciones s
 | 31 | Roles admin / member / observer | `MEMBER_ACCESS`; `isWsWriter` = admin\|member |
 | 32 | Observer solo lectura en bitácora/tickets/agenda write | rules entries/tickets/events; test identity |
 | 33 | Bitácoras institucionales solo bajo workspace | `js/workspaces/institutionalBitacora.js` |
-| 34 | Una sola fuente de verdad compartida | Sin espejo por usuario; entries subcolección |
-| 35 | Incorporación **copy** (default) vs **transfer** | `incorporatePersonalBitacora({ mode })` |
+| 34 | Una sola fuente de verdad compartida | Sin espejo por usuario; entries subcolección; bridge UI `institutionalBridge.js` + selector |
+| 35 | Incorporación **copy** (default) vs **transfer** | `incorporatePersonalBitacora({ mode })`; UI Equipo + dry-run + respaldo JSON previo |
 | 36 | Agenda independiente del calendario técnico | `workspaces/{wid}/events` ≠ cultivo ≠ ticket events |
 | 37 | Vistas mes / semana / día | `js/agenda/ui.js` + `refreshAgenda` |
 | 38 | Eventos individuales y colectivos (1 doc colectiva) | `kind`, `classifyDayEvents` |
-| 39 | Respuestas de invitados a eventos | `events/{id}/responses/{uid}` |
+| 39 | Respuestas de invitados a eventos | `events/{id}/responses/{uid}` + RSVP en `refreshAgenda` |
 | 40 | Historial append-only de Agenda | `events/{id}/history`; update/delete deny |
 | 41 | Plan diario = intención, no fichaje | `dailyPlans`; nota “sin plan ≠ inactivo” |
 | 42 | Planificar semana / copiar semana | `planWholeWeek`, `copyWeekPlan` |
 | 43 | Recurrencias de Agenda al abrir app | `recurrences` + `generateRecurringOccurrences` |
-| 44 | Listeners tiempo real de eventos | `listenEvents` onSnapshot |
-| 45 | Notificaciones in-app owner-only | `users/{uid}/notifications` + `js/notifications/service.js` |
+| 44 | Listeners tiempo real de eventos | `listenEvents` onSnapshot; entries institucionales `listenInstitutionalEntries` |
+| 45 | Notificaciones in-app owner-only | `users/{uid}/notifications` + Aceptar/Rechazar invitación en campana |
 | 46 | Recordatorios al abrir; push no prometido | `dueReminders` + `js/notifications/push-eval.md` |
 | 47 | Sin tracking de horas / economía | Exports y UI de Agenda/planes sin horas |
 

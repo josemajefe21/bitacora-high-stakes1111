@@ -2471,6 +2471,26 @@
     let currentWeekOffset = 0;      // 0 = semana actual, -1 = semana anterior, etc.
     let viewingDate = new Date();   // Fecha que estamos viendo actualmente
 
+    // Puente con módulos ES (instituciones / BHS)
+    Object.defineProperty(window, 'userBitacoras', {
+      get() { return userBitacoras; },
+      set(v) { userBitacoras = Array.isArray(v) ? v : userBitacoras; },
+      configurable: true
+    });
+    Object.defineProperty(window, 'selectedBitacora', {
+      get() { return selectedBitacora; },
+      set(v) { selectedBitacora = v; },
+      configurable: true
+    });
+    Object.defineProperty(window, 'selectedStage', {
+      get() { return selectedStage; },
+      set(v) { selectedStage = v; },
+      configurable: true
+    });
+    window.renderBitacoraSelector = (...args) => renderBitacoraSelector(...args);
+    window.renderHistory = (...args) => renderHistory(...args);
+    window.refreshStageCounts = (...args) => refreshStageCounts(...args);
+
     function escapeHtml(value) {
       if (value == null) return '';
       return String(value)
@@ -2607,6 +2627,9 @@
 
     function bitacoraSubtitle(bitacora) {
       const parts = [];
+      if (bitacora.source === 'workspace' || bitacora.isInstitutional) {
+        parts.push('Institucional');
+      }
       const tipos = { interior: 'Interior', exterior: 'Exterior', invernadero: 'Invernadero' };
       if (bitacora.tipoCultivo && tipos[bitacora.tipoCultivo]) parts.push(tipos[bitacora.tipoCultivo]);
       if (Array.isArray(bitacora.cepas) && bitacora.cepas.length) {
@@ -3800,6 +3823,13 @@
         }
         noteSessionForAdmin(userBitacoras.slice());
 
+        // Fusionar bitácoras institucionales (fuente única del workspace)
+        if (window.BHS && typeof window.BHS.ensureCannaVitalWorkspace === 'function') {
+          window.BHS.ensureCannaVitalWorkspace()
+            .then(() => window.BHS.refreshInstitutionalBitacoras?.())
+            .catch((err) => console.warn('Institución:', err));
+        }
+
       } catch (error) {
         console.error('Error al cargar bitácoras:', error);
         const who = currentUser && currentUser.email ? currentUser.email : 'Una cuenta';
@@ -3807,9 +3837,13 @@
       }
     }
 
-    // Guardar bitácora en Firestore
+    // Guardar bitácora en Firestore (solo personales; institucionales viven en workspaces/)
     async function saveBitacoraToFirestore(bitacora) {
       if (!currentUser) return;
+      if (bitacora?.source === 'workspace' || bitacora?.isInstitutional) {
+        console.warn('Omitido save personal: bitácora institucional (fuente única en workspace)');
+        return;
+      }
 
       try {
         const bitacoraRef = db.collection('users').doc(currentUser.uid)
@@ -4060,9 +4094,21 @@
           
           selectedBitacora = userBitacoras[bitacoraIndex];
           markBitacoraDirty();
-          
-          // Guardar en Firestore
-          await saveBitacoraToFirestore(selectedBitacora);
+
+          const isInstitutional = selectedBitacora.source === 'workspace' || selectedBitacora.isInstitutional;
+          if (isInstitutional) {
+            // Fuente única institucional: no copiar bajo users/{uid}/bitacoras
+            window.dispatchEvent(new CustomEvent('bhs:entry-saved', {
+              detail: {
+                bitacora: selectedBitacora,
+                entry,
+                stage: selectedStage,
+                mode
+              }
+            }));
+          } else {
+            await saveBitacoraToFirestore(selectedBitacora);
+          }
           bitacoraDirty = false;
           
           // Actualizar UI
@@ -5248,6 +5294,10 @@
         // Actualizar indicador de problemas
         updateProblemsIndicator();
         updateProblemsButtonIndicator();
+
+        window.dispatchEvent(new CustomEvent('bhs:bitacora-selected', {
+          detail: { bitacora: selectedBitacora }
+        }));
       }
     }
 

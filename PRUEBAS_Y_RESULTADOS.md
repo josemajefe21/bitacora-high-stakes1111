@@ -129,18 +129,25 @@ firebase emulators:exec --only firestore,auth --project bitacora-high-stakes
 | _…_ | Claim `@username` + invite + accept | ⬜ | |
 | _…_ | Agenda crear evento colectiva / plan semana | ⬜ | |
 
-## 6b. Aceptación 3 usuarios (placeholder)
+## 6b. Aceptación 3 usuarios (req. 35–47)
 
-Escenario objetivo: tres integrantes en `cannavital` (admin / member / observer).
+Escenario objetivo: tres integrantes en `cannavital` (admin / member / observer).  
+Flujo UI: Equipo (`@usuario` + Invitar) → campana Notificaciones (Aceptar/Rechazar) → misma bitácora institucional en selector.
 
 | Fecha | Paso | Resultado | Notas |
 |-------|------|-----------|-------|
-| _…_ | U1 admin invita a U2 `@…` y U3 observer | ⬜ | |
-| _…_ | U2 acepta → `active` member; escribe entry | ⬜ | |
-| _…_ | U3 acepta → observer; lee Agenda/tickets; **no** escribe entries | ⬜ | |
-| _…_ | Los tres ven el mismo evento colectiva (1 doc) en tiempo real | ⬜ | |
-| _…_ | U2 planifica semana; sin horas en UI/export | ⬜ | |
-| _…_ | Notificación in-app de invitación/recordatorio al abrir | ⬜ | push no requerido |
+| _…_ | U1 crea/asegura institución CannaVital; claim `@admin` | ⬜ | |
+| _…_ | U1 admin invita a U2 `@…` (member) y U3 `@…` (observer vía access) | ⬜ | |
+| _…_ | U2/U3 ven invitación en campana y aceptan/rechazan | ⬜ | |
+| _…_ | U2 acepta → `active` member; escribe entry institucional; U1 lo ve en tiempo real | ⬜ | listener entries |
+| _…_ | U3 observer lee Agenda/tickets/bitácora; **no** escribe entries (rules) | ⬜ | |
+| _…_ | Los tres ven el mismo evento colectiva (1 doc) + RSVP | ⬜ | |
+| _…_ | Ticket/jornada compartida; autoría individual visible | ⬜ | |
+| _…_ | U2 planifica semana; sin horas ni economía en UI/export | ⬜ | |
+| _…_ | Migración dry-run + copia de bitácora personal → institucional | ⬜ | originales intactos |
+| _…_ | Desvincular U2: sin acceso; registros y autoría conservados; tickets flagged | ⬜ | |
+| _…_ | Separación: datos de otra institución inaccesibles | ⬜ | |
+| _…_ | Exportación técnica independiente de la bitácora | ⬜ | |
 
 ## 7. Regresión preservada
 

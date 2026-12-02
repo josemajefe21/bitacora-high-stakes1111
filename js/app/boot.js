@@ -7,8 +7,15 @@ import { endSession, releaseListeners } from '../core/session.js';
 import { calendarDate } from '../core/dates.js';
 import { ensureWorkspace, listMembers, getMembership } from '../workspaces/service.js';
 import { WORKSPACE_ID_CANNAVITAL } from '../workspaces/constants.js';
-import { inviteByUsername, respondInvitation, unlinkMember } from '../workspaces/invitations.js';
+import { inviteByUsername, respondInvitation, unlinkMember, listMyPendingInvitations } from '../workspaces/invitations.js';
 import { listInstitutionalBitacoras, incorporatePersonalBitacora } from '../workspaces/institutionalBitacora.js';
+import {
+  listHydratedInstitutionalBitacoras,
+  mergeIntoLegacyList,
+  attachInstitutionalEntriesListener,
+  persistLegacyEntryToInstitution
+} from '../workspaces/institutionalBridge.js';
+import { canAdmin, canWrite, MEMBER_STATUS } from '../workspaces/constants.js';
 import { claimUsername, lookupUsername, updateProfile, MEMBER_COLORS } from '../identity/usernames.js';
 import { createTicket, listTickets } from '../tickets/service.js';
 import {
@@ -67,12 +74,15 @@ const state = {
   events: [],
   plans: [],
   notifications: [],
+  pendingInvites: [],
+  institutionalBitacoras: [],
   agingSettings: null,
   membership: null,
   agendaView: 'month',
   agendaDate: calendarDate(),
   agendaWeekStart: weekStartSunday(),
-  eventsUnsub: null
+  eventsUnsub: null,
+  entriesUnsub: null
 };
 
 function membersByUid() {
@@ -90,7 +100,7 @@ export async function initCollaborativeApp() {
     getCurrentUser: () => currentUser(),
     getSelectedBitacora: () => window.selectedBitacora,
     getUserBitacoras: () => window.userBitacoras || [],
-    getSelectedStage: () => window.selectedStage || 'vege',
+    getSelectedStage: () => window.selectedStage || 'general',
     getWorkspace: () => state.workspace,
     getMembers: () => state.members,
     showToast: (msg) => {
@@ -110,6 +120,16 @@ export async function initCollaborativeApp() {
   wireFab();
   exposeGlobals();
   updateInstitutionSelector();
+  window.addEventListener('bhs:bitacora-selected', (ev) => {
+    const bit = ev.detail?.bitacora || window.selectedBitacora;
+    watchInstitutionalBitacora(bit);
+  });
+  window.addEventListener('bhs:entry-saved', (ev) => {
+    persistInstitutionalEntryIfNeeded(ev.detail).catch((err) => {
+      console.error(err);
+      showToast(err.message || 'No se pudo sincronizar el registro institucional');
+    });
+  });
 }
 
 function wireNavigation() {
@@ -138,10 +158,13 @@ function exposeGlobals() {
     openQuickTicketModal,
     openAgendaForm,
     migrateSelectedBitacora,
+    previewMigrateSelectedBitacora,
     inviteMember,
     acceptInvite,
     rejectInvite,
+    unlinkTeamMember,
     setUsername,
+    respondAgendaEvent,
     exportOpsTickets,
     exportTeam,
     exportWsBackup,
@@ -149,8 +172,74 @@ function exposeGlobals() {
     onSecureLogout,
     planMyWeek,
     copyLastWeek,
+    refreshInstitutionalBitacoras,
     state
   };
+}
+
+function stopEntriesListener() {
+  if (state.entriesUnsub) {
+    try { state.entriesUnsub(); } catch (_) { /* */ }
+    state.entriesUnsub = null;
+  }
+}
+
+function watchInstitutionalBitacora(bitacora) {
+  stopEntriesListener();
+  if (!bitacora || (bitacora.source !== 'workspace' && !bitacora.isInstitutional)) return;
+  const wid = bitacora.workspaceId || state.workspaceId;
+  state.entriesUnsub = attachInstitutionalEntriesListener(db(), wid, bitacora.id, (buckets) => {
+    const list = window.userBitacoras || [];
+    const idx = list.findIndex((b) => b.id === bitacora.id);
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], entries: buckets, source: 'workspace', workspaceId: wid, isInstitutional: true };
+      if (window.selectedBitacora?.id === bitacora.id) {
+        window.selectedBitacora = list[idx];
+      }
+      if (typeof window.renderHistory === 'function') window.renderHistory();
+      if (typeof window.refreshStageCounts === 'function') window.refreshStageCounts();
+    }
+  });
+}
+
+async function persistInstitutionalEntryIfNeeded(detail = {}) {
+  const bit = detail.bitacora || window.selectedBitacora;
+  if (!bit || (bit.source !== 'workspace' && !bit.isInstitutional)) return null;
+  if (!canWrite(state.membership?.access)) {
+    throw new Error('Tu rol (observador) no puede modificar registros institucionales.');
+  }
+  const entry = detail.entry;
+  if (!entry) return null;
+  const actor = currentUser();
+  setSyncStatus('pending');
+  const id = await persistLegacyEntryToInstitution(db(), firebaseNs(), {
+    workspaceId: bit.workspaceId || state.workspaceId,
+    bitacoraId: bit.id,
+    entry,
+    stage: detail.stage || window.selectedStage || 'general',
+    actor
+  });
+  setSyncStatus('synced');
+  return id;
+}
+
+export async function refreshInstitutionalBitacoras() {
+  if (!state.workspaceId || !currentUser()) return [];
+  state.institutionalBitacoras = await listHydratedInstitutionalBitacoras(db(), state.workspaceId);
+  const personal = (window.userBitacoras || []).filter((b) => b.source !== 'workspace' && !b.isInstitutional);
+  const merged = mergeIntoLegacyList(personal, state.institutionalBitacoras);
+  if (Array.isArray(window.userBitacoras)) {
+    window.userBitacoras.length = 0;
+    merged.forEach((b) => window.userBitacoras.push(b));
+  } else {
+    window.userBitacoras = merged;
+  }
+  if (typeof window.renderBitacoraSelector === 'function') window.renderBitacoraSelector();
+  const selected = window.selectedBitacora;
+  if (selected && (selected.source === 'workspace' || selected.isInstitutional)) {
+    watchInstitutionalBitacora(selected);
+  }
+  return state.institutionalBitacoras;
 }
 
 function updateInstitutionSelector() {
@@ -166,11 +255,13 @@ export async function switchInstitution(workspaceId) {
     try { state.eventsUnsub(); } catch (_) { /* */ }
     state.eventsUnsub = null;
   }
+  stopEntriesListener();
   releaseListeners();
   state.workspaceId = workspaceId || WORKSPACE_ID_CANNAVITAL;
   state.workspace = null;
   state.events = [];
   state.tickets = [];
+  state.institutionalBitacoras = [];
   await ensureCannaVitalWorkspace();
   showToast(`Institución activa: ${state.workspaceId}`);
 }
@@ -212,6 +303,11 @@ export async function ensureCannaVitalWorkspace() {
       console.warn('Recurrentes:', err);
     }
     await refreshNotifications();
+    try {
+      await refreshInstitutionalBitacoras();
+    } catch (err) {
+      console.warn('Bitácoras institucionales:', err);
+    }
     const reminders = dueReminders(state.events);
     for (const r of reminders.slice(0, 5)) {
       await createNotification(db(), firebaseNs(), user.uid, {
@@ -286,32 +382,88 @@ export function refreshTeam() {
   if (!root) return;
   const stats = computeTeamStats(state.tickets, state.members);
   const compliance = dueDateCompliance(state.tickets);
+  const me = currentUser();
+  const myAccess = state.membership?.access;
+  const isAdmin = canAdmin(myAccess);
+  const activeMembers = state.members.filter((m) => m.status === MEMBER_STATUS.ACTIVE || !m.status);
+  const invites = state.pendingInvites || [];
+
   root.innerHTML = `
+    <p class="panel-lead">Institución = Workspace compartido. La información pertenece a la institución; la autoría queda individual. Sin horas ni ranking laboral.</p>
     <div class="ops-metrics">
       <div class="ops-metric"><strong>${stats.collective.ticketsOpen}</strong><span>Abiertos (colectivo)</span></div>
       <div class="ops-metric"><strong>${stats.collective.ticketsCompleted}</strong><span>Completados</span></div>
       <div class="ops-metric"><strong>${stats.collective.medianResolutionDays ?? '—'}</strong><span>Mediana días hasta resolución*</span></div>
       <div class="ops-metric"><strong>${compliance.rate == null ? '—' : Math.round(compliance.rate * 100) + '%'}</strong><span>Cumplimiento de fechas</span></div>
+      <div class="ops-metric"><strong>${state.institutionalBitacoras.length}</strong><span>Bitácoras institucionales</span></div>
+      <div class="ops-metric"><strong>${escapeHtml(myAccess || '—')}</strong><span>Tu permiso</span></div>
     </div>
-    <p class="panel-lead">* Duración cronológica, no horas trabajadas. ${escapeHtml(stats.disclaimer)}</p>
-    <div class="form-actions" style="margin:1rem 0">
-      <input id="inviteUsernameInput" placeholder="@usuario" />
-      <button type="button" class="btn btn-secondary" onclick="window.BHS.inviteMember()">Invitar</button>
+    <p class="panel-lead">* Duración cronológica, no horas trabajadas. ${escapeHtml(stats.disclaimer || '')}</p>
+    <div class="form-actions" style="margin:1rem 0;flex-wrap:wrap">
       <input id="claimUsernameInput" placeholder="Elegir mi @usuario" />
       <button type="button" class="btn btn-ghost" onclick="window.BHS.setUsername()">Guardar usuario</button>
+      ${isAdmin ? `
+        <input id="inviteUsernameInput" placeholder="@usuario a invitar" />
+        <button type="button" class="btn btn-secondary" onclick="window.BHS.inviteMember()">Invitar integrante</button>
+      ` : '<span class="panel-lead">Solo administradores envían invitaciones.</span>'}
     </div>
-    <div class="team-grid">${stats.individuals.map((p) => {
-      const m = state.members.find((x) => x.uid === p.uid) || {};
+    ${invites.length ? `
+      <section class="panel-card" style="margin-bottom:1rem">
+        <h3>Invitaciones pendientes para vos</h3>
+        ${invites.map((inv) => `
+          <div class="form-actions" style="margin:0.5rem 0">
+            <span>${escapeHtml(inv.workspaceId)} → ${escapeHtml(inv.access || 'member')}</span>
+            <button type="button" class="btn btn-primary btn-sm" data-accept-inv="${escapeHtml(inv.workspaceId)}:${escapeHtml(inv.id)}">Aceptar</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-reject-inv="${escapeHtml(inv.workspaceId)}:${escapeHtml(inv.id)}">Rechazar</button>
+          </div>`).join('')}
+      </section>` : ''}
+    <section class="panel-card" style="margin-bottom:1rem">
+      <h3>Incorporar bitácora personal a la institución</h3>
+      <p class="panel-lead">Por defecto <strong>copia</strong> (fuente institucional nueva; la personal se conserva). Transferencia archiva la personal y requiere ser propietario. Siempre hay dry-run y respaldo JSON previo.</p>
+      <div class="form-actions" style="flex-wrap:wrap">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="window.BHS.previewMigrateSelectedBitacora()">Vista previa (dry-run)</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="window.BHS.migrateSelectedBitacora({dryRun:false,mode:'copy'})">Incorporar (copia)</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.BHS.migrateSelectedBitacora({dryRun:false,mode:'transfer'})">Transferir propiedad</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.BHS.exportWsBackup()">Respaldo institución</button>
+      </div>
+      <div id="migratePreviewBox" class="panel-lead" style="margin-top:0.5rem"></div>
+    </section>
+    <div class="team-grid">${activeMembers.map((m) => {
+      const p = stats.individuals.find((x) => x.uid === m.uid) || {};
+      const canUnlink = isAdmin && m.uid !== me?.uid && m.status !== MEMBER_STATUS.DISABLED;
       return `<article class="panel-card">
-        <h3><span class="agenda-dot" style="background:${escapeHtml(m.color || '#647067')}"></span> ${escapeHtml(p.displayName)}</h3>
-        <p>${escapeHtml(m.username || '')}</p>
-        <p>Creados: ${p.created} · Ejecutados: ${p.executed} · Completados: ${p.completed}</p>
-        <p>Asignados: ${p.assigned} · Colaboraciones: ${p.collaborations}</p>
-        <p>Pendientes: ${p.pendingAssigned}</p>
-        <p>Mediana resolución: ${p.medianResolutionDays ?? '—'} días</p>
+        <h3><span class="agenda-dot" style="background:${escapeHtml(m.color || '#647067')}"></span> ${escapeHtml(m.displayName || m.username || m.uid)}</h3>
+        <p>${escapeHtml(m.username ? '@' + String(m.username).replace(/^@/, '') : '')}</p>
+        <p>Rol: ${escapeHtml(m.access || 'member')} · ${escapeHtml(m.status || 'active')}</p>
+        <p>Creados: ${p.created || 0} · Ejecutados: ${p.executed || 0} · Completados: ${p.completed || 0}</p>
+        <p>Asignados: ${p.assigned || 0} · Pendientes: ${p.pendingAssigned || 0}</p>
+        ${canUnlink ? `<button type="button" class="btn btn-ghost btn-sm" data-unlink="${escapeHtml(m.uid)}">Desvincular (conserva autoría)</button>` : ''}
       </article>`;
     }).join('')}</div>
   `;
+
+  root.querySelectorAll('[data-accept-inv]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const [wid, iid] = btn.getAttribute('data-accept-inv').split(':');
+      await acceptInvite(wid, iid);
+      refreshTeam();
+    });
+  });
+  root.querySelectorAll('[data-reject-inv]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const [wid, iid] = btn.getAttribute('data-reject-inv').split(':');
+      await rejectInvite(wid, iid);
+      refreshTeam();
+    });
+  });
+  root.querySelectorAll('[data-unlink]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const uid = btn.getAttribute('data-unlink');
+      if (!confirm('¿Desvincular integrante? Se conserva autoría e historial; se marcan tickets abiertos para reasignar.')) return;
+      await unlinkTeamMember(uid);
+      refreshTeam();
+    });
+  });
 }
 
 export function refreshAlerts() {
@@ -369,29 +521,90 @@ export async function refreshAgenda() {
       refreshAgenda();
     });
   });
+  root.querySelectorAll('[data-event-id]').forEach((el) => {
+    const eventId = el.getAttribute('data-event-id');
+    if (!eventId || el.querySelector('[data-rsvp]')) return;
+    const actions = document.createElement('div');
+    actions.className = 'form-actions';
+    actions.style.marginTop = '0.35rem';
+    actions.innerHTML = `
+      <button type="button" class="btn btn-ghost btn-sm" data-rsvp="accepted">Confirmar</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-rsvp="declined">Rechazar</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-rsvp="maybe">Tal vez</button>`;
+    el.appendChild(actions);
+    actions.querySelectorAll('[data-rsvp]').forEach((btn) => {
+      btn.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        await respondAgendaEvent(eventId, btn.getAttribute('data-rsvp'));
+      });
+    });
+  });
 }
 
 export async function refreshNotifications() {
   const user = currentUser();
   if (!user) return;
   state.notifications = await listNotifications(db(), user.uid);
+  try {
+    state.pendingInvites = await listMyPendingInvitations(db(), user.uid);
+  } catch (err) {
+    console.warn('Invitaciones pendientes:', err);
+    state.pendingInvites = [];
+  }
   const list = document.getElementById('userNotificationsList');
   const badge = document.getElementById('userNotifBadge');
-  const unread = state.notifications.filter((n) => !n.read).length;
+  const unread = state.notifications.filter((n) => !n.read).length + state.pendingInvites.length;
   if (badge) {
     badge.hidden = unread === 0;
     badge.textContent = String(unread);
   }
   if (list) {
-    list.innerHTML = state.notifications.slice(0, 30).map((n) => `
-      <button type="button" class="notice-item" data-nid="${escapeHtml(n.id)}">
+    const inviteBlocks = state.pendingInvites.map((inv) => `
+      <div class="notice-item" data-invite="${escapeHtml(inv.workspaceId)}:${escapeHtml(inv.id)}">
+        <strong>Invitación a ${escapeHtml(inv.workspaceId)}</strong>
+        <span>Rol: ${escapeHtml(inv.access || 'member')}</span>
+        <div class="form-actions" style="margin-top:0.35rem">
+          <button type="button" class="btn btn-primary btn-sm" data-accept-inv="${escapeHtml(inv.workspaceId)}:${escapeHtml(inv.id)}">Aceptar</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-reject-inv="${escapeHtml(inv.workspaceId)}:${escapeHtml(inv.id)}">Rechazar</button>
+        </div>
+      </div>`).join('');
+
+    const notifBlocks = state.notifications.slice(0, 30).map((n) => {
+      const isInvite = n.type === 'invitation' && n.workspaceId && n.invitationId;
+      return `
+      <div class="notice-item" data-nid="${escapeHtml(n.id)}">
         <strong>${escapeHtml(n.title)}</strong>
         <span>${escapeHtml(n.body || '')}</span>
-      </button>
-    `).join('') || '<p class="panel-lead">Sin notificaciones</p>';
-    list.querySelectorAll('[data-nid]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        await markNotificationRead(db(), user.uid, btn.getAttribute('data-nid'));
+        ${isInvite ? `
+          <div class="form-actions" style="margin-top:0.35rem">
+            <button type="button" class="btn btn-primary btn-sm" data-accept-inv="${escapeHtml(n.workspaceId)}:${escapeHtml(n.invitationId)}">Aceptar</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-reject-inv="${escapeHtml(n.workspaceId)}:${escapeHtml(n.invitationId)}">Rechazar</button>
+          </div>` : ''}
+      </div>`;
+    }).join('');
+
+    list.innerHTML = inviteBlocks + notifBlocks || '<p class="panel-lead">Sin notificaciones</p>';
+
+    list.querySelectorAll('[data-accept-inv]').forEach((btn) => {
+      btn.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        const [wid, iid] = btn.getAttribute('data-accept-inv').split(':');
+        await acceptInvite(wid, iid);
+        await refreshNotifications();
+      });
+    });
+    list.querySelectorAll('[data-reject-inv]').forEach((btn) => {
+      btn.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        const [wid, iid] = btn.getAttribute('data-reject-inv').split(':');
+        await rejectInvite(wid, iid);
+        await refreshNotifications();
+      });
+    });
+    list.querySelectorAll('[data-nid]').forEach((el) => {
+      el.addEventListener('click', async (ev) => {
+        if (ev.target.closest('[data-accept-inv],[data-reject-inv]')) return;
+        await markNotificationRead(db(), user.uid, el.getAttribute('data-nid'));
         await refreshNotifications();
       });
     });
@@ -552,17 +765,94 @@ export function openQuickTicketModal() {
   };
 }
 
+export async function previewMigrateSelectedBitacora() {
+  try {
+    const plan = await migrateSelectedBitacora({ dryRun: true, mode: 'copy' });
+    const box = document.getElementById('migratePreviewBox');
+    const msg = `Vista previa: ${plan.entries?.length || 0} registros, ${plan.tickets?.length || 0} problemas→tickets. Origen: ${plan.sourceBitacoraId}. No se escribió nada.`;
+    if (box) box.textContent = msg;
+    showToast(msg);
+    return plan;
+  } catch (err) {
+    showToast(err.message || 'No se pudo previsualizar');
+    throw err;
+  }
+}
+
 export async function migrateSelectedBitacora({ dryRun = false, mode = 'copy' } = {}) {
   const bitacora = window.selectedBitacora;
-  if (!bitacora) throw new Error('Seleccioná una bitácora');
+  if (!bitacora) {
+    showToast('Seleccioná una bitácora personal primero');
+    throw new Error('Seleccioná una bitácora');
+  }
+  if (bitacora.source === 'workspace' || bitacora.isInstitutional) {
+    showToast('Esa bitácora ya es institucional');
+    throw new Error('Ya es institucional');
+  }
   if (!state.workspace) await ensureCannaVitalWorkspace();
-  return incorporatePersonalBitacora(db(), firebaseNs(), {
+
+  if (!dryRun) {
+    // Respaldo previo obligatorio (descarga JSON; no borra originales)
+    exportLegacyBitacoraJson(bitacora);
+    exportWorkspaceBackup({
+      workspace: state.workspace,
+      members: state.members,
+      tickets: state.tickets,
+      categories: [],
+      settings: { aging: state.agingSettings },
+      bitacoras: await listInstitutionalBitacoras(db(), state.workspaceId),
+      preMigrationOf: bitacora.id,
+      mode
+    });
+    const ok = confirm(mode === 'transfer'
+      ? '¿Transferir a la institución? Se archiva la copia personal; la fuente activa pasa a ser institucional. Confirmá que sos el propietario.'
+      : '¿Incorporar como copia institucional? La bitácora personal se conserva. La institución tendrá su propia fuente compartida.');
+    if (!ok) return { cancelled: true };
+  }
+
+  const result = await incorporatePersonalBitacora(db(), firebaseNs(), {
     workspaceId: state.workspaceId,
     personalBitacora: bitacora,
     actor: currentUser(),
     mode,
     dryRun
   });
+
+  if (!dryRun && !result.cancelled) {
+    await refreshInstitutionalBitacoras();
+    showToast(mode === 'transfer'
+      ? 'Transferencia hecha. Fuente institucional activa; personal archivada.'
+      : 'Copia institucional creada. Fuente compartida bajo el workspace.');
+    refreshTeam();
+  }
+  return result;
+}
+
+export async function unlinkTeamMember(memberUid) {
+  if (!canAdmin(state.membership?.access)) {
+    showToast('Solo un administrador puede desvincular');
+    return;
+  }
+  try {
+    if (!state.workspace) await ensureCannaVitalWorkspace();
+    const res = await unlinkMember(db(), firebaseNs(), state.workspaceId, memberUid, currentUser());
+    state.members = await listMembers(db(), state.workspaceId);
+    showToast(`Desvinculado. Tickets a reasignar: ${res.reassignmentFlags || 0}`);
+  } catch (err) {
+    showToast(err.message || 'No se pudo desvincular');
+  }
+}
+
+export async function respondAgendaEvent(eventId, status) {
+  try {
+    if (!state.workspace) await ensureCannaVitalWorkspace();
+    await respondToEvent(db(), firebaseNs(), state.workspaceId, eventId, currentUser().uid, status);
+    state.events = await listEvents(db(), state.workspaceId);
+    showToast(status === 'accepted' ? 'Confirmaste asistencia' : status === 'declined' ? 'Rechazaste' : 'Respuesta guardada');
+    refreshAgenda();
+  } catch (err) {
+    showToast(err.message || 'No se pudo responder');
+  }
 }
 
 export async function inviteMember() {
@@ -640,7 +930,9 @@ export function exportTechnical() {
 export async function onSecureLogout() {
   if (state.eventsUnsub) {
     try { state.eventsUnsub(); } catch (_) { /* */ }
+    state.eventsUnsub = null;
   }
+  stopEntriesListener();
   await endSession({ db: db(), uid: currentUser()?.uid });
 }
 
