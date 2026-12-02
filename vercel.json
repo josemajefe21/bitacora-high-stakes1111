@@ -2,7 +2,7 @@
   "outputDirectory": ".",
   "rewrites": [
     {
-      "source": "/((?!js/|css/|icons/|tests/|legacy/).*)",
+      "source": "/((?!js/|css/|icons/|tests/|legacy/|api/).*)",
       "has": [
         {
           "type": "header",

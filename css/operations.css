@@ -279,8 +279,58 @@ body.dark-mode {
 body[data-app-view="operaciones"] #opsPanel,
 body[data-app-view="equipo"] #teamPanel,
 body[data-app-view="alertas"] #alertsPanel,
-body[data-app-view="agenda"] #agendaPanel {
+body[data-app-view="agenda"] #agendaPanel,
+body[data-app-view="registro"] #smartRegisterRoot {
   display: block;
+}
+
+#smartRegisterRoot {
+  display: none;
+}
+
+.smart-register-form {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.smart-register-form textarea {
+  min-height: 220px;
+  width: 100%;
+  font: inherit;
+}
+
+.smart-preview {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.smart-module h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.smart-action {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  background: var(--surface);
+}
+
+.smart-action-enable {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+.smart-warn {
+  color: var(--aging-naranja, #D97706);
+  font-size: 0.9rem;
+  margin: 0.25rem 0;
 }
 
 body[data-app-view="operaciones"] #opsAgendaToday {

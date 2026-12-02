@@ -65,6 +65,13 @@ import {
   dueReminders,
   createNotification
 } from '../notifications/service.js';
+import {
+  interpretSmartRegister,
+  executeConfirmedActions,
+  renderSmartRegisterShell,
+  renderSmartPreview,
+  readPreviewEdits
+} from '../intelligence/index.js';
 
 const state = {
   workspace: null,
@@ -82,7 +89,8 @@ const state = {
   agendaDate: calendarDate(),
   agendaWeekStart: weekStartSunday(),
   eventsUnsub: null,
-  entriesUnsub: null
+  entriesUnsub: null,
+  smartInterpretation: null
 };
 
 function membersByUid() {
@@ -133,7 +141,7 @@ export async function initCollaborativeApp() {
 }
 
 function wireNavigation() {
-  document.querySelectorAll('[data-nav="operaciones"], [data-nav="equipo"], [data-nav="alertas"], [data-nav="agenda"]').forEach((btn) => {
+  document.querySelectorAll('[data-nav="operaciones"], [data-nav="equipo"], [data-nav="alertas"], [data-nav="agenda"], [data-nav="registro"]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const view = btn.getAttribute('data-nav');
       if (typeof window.setAppView === 'function') window.setAppView(view);
@@ -143,7 +151,10 @@ function wireNavigation() {
 }
 
 function wireFab() {
-  document.getElementById('quickTicketFab')?.addEventListener('click', () => openQuickTicketModal());
+  document.getElementById('quickTicketFab')?.addEventListener('click', () => {
+    if (typeof window.setAppView === 'function') window.setAppView('registro');
+    else openSmartRegister();
+  });
 }
 
 function exposeGlobals() {
@@ -173,6 +184,9 @@ function exposeGlobals() {
     planMyWeek,
     copyLastWeek,
     refreshInstitutionalBitacoras,
+    openSmartRegister,
+    interpretSmartRegisterFromUi,
+    confirmSmartRegister,
     state
   };
 }
@@ -334,8 +348,115 @@ async function refreshView(view) {
     if (view === 'equipo') refreshTeam();
     if (view === 'alertas') refreshAlerts();
     if (view === 'agenda') refreshAgenda();
+    if (view === 'registro') openSmartRegister();
   } catch (err) {
     showToast(err.message || 'No se pudo cargar el workspace');
+  }
+}
+
+export function openSmartRegister() {
+  const root = document.getElementById('smartRegisterRoot');
+  if (!root) return;
+  const user = currentUser();
+  const label = state.members.find((m) => m.uid === user?.uid)?.username
+    || user?.displayName
+    || user?.email
+    || user?.uid
+    || '—';
+  root.innerHTML = renderSmartRegisterShell({
+    workspaceId: state.workspaceId,
+    userLabel: label,
+    executionDate: calendarDate(),
+    engineNote: 'Motor local activo. Si hay OPENAI_API_KEY en Vercel, se combina con LLM. Sin clave no se simula IA.'
+  });
+  document.getElementById('smartInterpretBtn')?.addEventListener('click', () => interpretSmartRegisterFromUi());
+  document.getElementById('smartConfirmBtn')?.addEventListener('click', () => confirmSmartRegister());
+  document.getElementById('smartRegisterForm')?.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    interpretSmartRegisterFromUi();
+  });
+}
+
+export async function interpretSmartRegisterFromUi() {
+  const text = document.getElementById('smartRegisterText')?.value || '';
+  const executionDate = document.getElementById('smartRegisterDate')?.value || calendarDate();
+  if (!text.trim()) {
+    showToast('Escribí el registro del día');
+    return;
+  }
+  try {
+    if (!state.workspace) await ensureCannaVitalWorkspace();
+    setSyncStatus('pending');
+    const interpretation = await interpretSmartRegister(text, {
+      executionDate,
+      workspaceId: state.workspaceId,
+      actor: currentUser(),
+      tickets: state.tickets,
+      members: state.members,
+      bitacoras: state.institutionalBitacoras,
+      preferredBitacoraId: window.selectedBitacora?.id || state.institutionalBitacoras[0]?.id || null
+    });
+    state.smartInterpretation = interpretation;
+    const preview = document.getElementById('smartPreview');
+    const note = document.getElementById('smartEngineNote');
+    if (note) note.textContent = interpretation.engineLabel || '';
+    if (preview) {
+      preview.hidden = false;
+      preview.innerHTML = renderSmartPreview(interpretation, state.members);
+    }
+    const confirmBtn = document.getElementById('smartConfirmBtn');
+    if (confirmBtn) confirmBtn.disabled = !(interpretation.actions || []).length;
+    setSyncStatus('synced');
+    showToast(`${(interpretation.actions || []).length} acciones propuestas`);
+  } catch (err) {
+    setSyncStatus('error');
+    showToast(err.message || 'No se pudo interpretar');
+  }
+}
+
+export async function confirmSmartRegister() {
+  if (!state.smartInterpretation) {
+    showToast('Interpretá el registro primero');
+    return;
+  }
+  const preview = document.getElementById('smartPreview');
+  const edited = readPreviewEdits(preview, state.smartInterpretation.actions);
+  state.smartInterpretation = { ...state.smartInterpretation, actions: edited };
+  try {
+    if (!state.workspace) await ensureCannaVitalWorkspace();
+    setSyncStatus('pending');
+    const result = await executeConfirmedActions({
+      db: db(),
+      firebaseNs: firebaseNs(),
+      workspaceId: state.workspaceId,
+      actions: edited,
+      actor: currentUser(),
+      membership: state.membership,
+      tickets: state.tickets
+    });
+    state.tickets = result.tickets;
+    setSyncStatus(result.ok ? 'synced' : 'error');
+    if (!result.ok) {
+      showToast(`Parcial: ${result.failed.length} error(es). Revisá e reintentá (idempotente).`);
+    } else {
+      showToast(`Registrado · op ${result.opId}`);
+      document.getElementById('smartRegisterText').value = '';
+      state.smartInterpretation = null;
+      const previewEl = document.getElementById('smartPreview');
+      if (previewEl) {
+        previewEl.hidden = true;
+        previewEl.innerHTML = '';
+      }
+      document.getElementById('smartConfirmBtn').disabled = true;
+    }
+    refreshOperations();
+    refreshAlerts();
+    refreshAgenda();
+    refreshTeam();
+    if (typeof window.setAppView === 'function') window.setAppView('operaciones');
+  } catch (err) {
+    setSyncStatus('error');
+    showToast(err.message || 'No se pudo confirmar');
   }
 }
 

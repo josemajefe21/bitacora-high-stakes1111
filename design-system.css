@@ -1243,12 +1243,17 @@ body[data-app-view="equipo"] #cultivosLabel,
 body[data-app-view="alertas"] #bitacoraSelector,
 body[data-app-view="alertas"] #newBitacoraForm,
 body[data-app-view="alertas"] #mainContent,
-body[data-app-view="alertas"] #cultivosLabel { display: none !important; }
+body[data-app-view="alertas"] #cultivosLabel,
+body[data-app-view="registro"] #bitacoraSelector,
+body[data-app-view="registro"] #newBitacoraForm,
+body[data-app-view="registro"] #mainContent,
+body[data-app-view="registro"] #cultivosLabel { display: none !important; }
 
 body[data-app-view="operaciones"] #opsPanel,
 body[data-app-view="equipo"] #teamPanel,
 body[data-app-view="alertas"] #alertsPanel,
-body[data-app-view="agenda"] #agendaPanel { display: block !important; }
+body[data-app-view="agenda"] #agendaPanel,
+body[data-app-view="registro"] #smartRegisterRoot { display: block !important; }
 
 body[data-app-view="agenda"] #bitacoraSelector,
 body[data-app-view="agenda"] #newBitacoraForm,

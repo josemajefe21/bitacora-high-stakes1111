@@ -1476,6 +1476,9 @@
         <button type="button" class="nav-item" data-nav="calendario" onclick="setAppView('calendario')">
           <svg class="icon"><use href="#i-calendar"></use></svg><span class="nav-label">Calendario</span>
         </button>
+        <button type="button" class="nav-item" data-nav="registro" onclick="setAppView('registro')">
+          <svg class="icon"><use href="#i-pencil"></use></svg><span class="nav-label">Registro inteligente</span>
+        </button>
         <button type="button" class="nav-item" data-nav="operaciones" onclick="setAppView('operaciones')">
           <svg class="icon"><use href="#i-clipboard-list"></use></svg><span class="nav-label">Operaciones</span>
         </button>
@@ -2036,6 +2039,8 @@
       </div>
     </div>
 
+    <section id="smartRegisterRoot" class="ops-shell" aria-label="Registro inteligente"></section>
+
     <section id="opsPanel" class="ops-shell panel-card" aria-label="Operaciones">
       <div class="ops-toolbar">
         <div>
@@ -2155,6 +2160,9 @@
       <button type="button" class="tab-item" data-nav="bitacora" onclick="setAppView('bitacora')">
         <svg class="icon"><use href="#i-clipboard-list"></use></svg>Bitácora
       </button>
+      <button type="button" class="tab-item" data-nav="registro" onclick="setAppView('registro')">
+        <svg class="icon"><use href="#i-pencil"></use></svg>Registro
+      </button>
       <button type="button" class="tab-item" data-nav="operaciones" onclick="setAppView('operaciones')">
         <svg class="icon"><use href="#i-clipboard-list"></use></svg>Ops
       </button>
@@ -2167,7 +2175,7 @@
     </nav>
   </div>
 
-  <button type="button" id="quickTicketFab" class="quick-ticket-fab" aria-label="Registrar actividad">+ Actividad</button>
+  <button type="button" id="quickTicketFab" class="quick-ticket-fab" aria-label="Registro inteligente">+ Registro</button>
   <div class="modal" id="quickTicketModal" hidden>
     <div class="modal-content" id="quickTicketModalBody"></div>
   </div>
@@ -2642,20 +2650,21 @@
     }
 
     function setAppView(view) {
-      const allowed = ['inicio', 'bitacora', 'cultivos', 'calendario', 'estadisticas', 'recursos', 'configuracion', 'administracion', 'operaciones', 'equipo', 'alertas', 'agenda'];
+      const allowed = ['inicio', 'bitacora', 'cultivos', 'calendario', 'estadisticas', 'recursos', 'configuracion', 'administracion', 'operaciones', 'equipo', 'alertas', 'agenda', 'registro'];
       if (!allowed.includes(view) || (view === 'administracion' && !isSuperAdmin)) view = 'inicio';
       if (view === 'administracion') {
         loadAdminRequests();
         refreshAdminNotices();
         loadAdminAccounts();
       }
-      if ((view === 'operaciones' || view === 'equipo' || view === 'alertas' || view === 'agenda') && window.BHS) {
+      if ((view === 'operaciones' || view === 'equipo' || view === 'alertas' || view === 'agenda' || view === 'registro') && window.BHS) {
         window.BHS.ensureCannaVitalWorkspace()
           .then(() => {
             if (view === 'operaciones') window.BHS.refreshOperations();
             if (view === 'equipo') window.BHS.refreshTeam();
             if (view === 'alertas') window.BHS.refreshAlerts();
             if (view === 'agenda') window.BHS.refreshAgenda();
+            if (view === 'registro') window.BHS.openSmartRegister();
           })
           .catch((err) => showToast(err.message || 'No se pudo abrir el workspace'));
       }
