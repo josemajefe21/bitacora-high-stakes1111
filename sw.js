@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bitacora-cache-v12';
+const CACHE_NAME = 'bitacora-cache-v13';
 const APP_SHELL = ['/', '/indexPVZ.html', '/design-system.css', '/css/operations.css', '/manifest.json'];
 
 self.addEventListener('install', event => {

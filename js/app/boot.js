@@ -433,8 +433,21 @@ export function openQuickTicketModal() {
   const modal = document.getElementById('quickTicketModal');
   const body = document.getElementById('quickTicketModalBody');
   if (!modal || !body) return;
-  body.innerHTML = renderQuickTicketForm();
+  // Actividad operativa de la institución: no exige bitácora técnica ni cepas
+  ensureCannaVitalWorkspace().catch(() => {});
+  body.innerHTML = `
+    <p class="panel-lead" style="margin:0 0 0.75rem">Registro operativo de la institución. No requiere bitácora de cultivo ni cepas.</p>
+    <div class="form-actions" style="margin-bottom:0.75rem;display:flex;gap:0.5rem;flex-wrap:wrap">
+      <button type="button" class="btn btn-secondary btn-sm" id="switchToAgendaFromQuick">En su lugar: actividad de Agenda</button>
+    </div>
+    ${renderQuickTicketForm()}
+  `;
   modal.hidden = false;
+  document.getElementById('switchToAgendaFromQuick')?.addEventListener('click', () => {
+    modal.hidden = true;
+    if (typeof window.setAppView === 'function') window.setAppView('agenda');
+    openAgendaForm();
+  });
   const form = document.getElementById('quickTicketForm');
   const done = form.querySelector('[name="alreadyDone"]');
   const doneFields = document.getElementById('quickTicketDoneFields');

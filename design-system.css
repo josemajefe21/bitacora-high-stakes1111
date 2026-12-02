@@ -518,9 +518,10 @@ body:has(.app-sidebar.is-compact) .app-frame { margin-left: var(--sidebar-compac
   flex-wrap: wrap;
   align-items: stretch;
   margin: 0 0 20px;
-  padding: 0;
+  padding: 0 0 48px;
   background: transparent;
   border-radius: 0;
+  overflow: visible;
 }
 
 .bitacora-card {
@@ -539,7 +540,11 @@ body:has(.app-sidebar.is-compact) .app-frame { margin-left: var(--sidebar-compac
   text-align: left;
   font-weight: 600;
   box-shadow: none;
-  overflow: hidden;
+  /* visible: el menú ⋮ abre un dropdown absoluto; overflow:hidden lo cortaba */
+  overflow: visible;
+}
+.bitacora-card.is-menu-open {
+  z-index: 20;
 }
 
 .bitacora-card::before {
@@ -620,7 +625,7 @@ body:has(.app-sidebar.is-compact) .app-frame { margin-left: var(--sidebar-compac
 
 .bitacora-actions {
   position: absolute;
-  top: 58px;
+  top: calc(100% - 4px);
   right: 8px;
   display: none;
   flex-direction: column;
@@ -630,10 +635,18 @@ body:has(.app-sidebar.is-compact) .app-frame { margin-left: var(--sidebar-compac
   border: 1px solid var(--border);
   border-radius: 10px;
   box-shadow: var(--shadow);
-  z-index: 5;
+  z-index: 30;
   opacity: 1;
+  min-width: 148px;
 }
 .bitacora-actions.is-open { display: flex; }
+/* fixed evita el recorte de overflow-x:auto del selector (móvil) */
+.bitacora-actions.is-open.is-fixed {
+  position: fixed;
+  top: auto;
+  right: auto;
+  z-index: 4000;
+}
 
 .action-btn {
   width: auto;
@@ -1477,7 +1490,7 @@ body[data-app-view="agenda"] #cultivosLabel { display: none !important; }
   .registro-date { grid-column: 1; grid-row: auto; }
   .water-details { grid-template-columns: 1fr; }
   .form-actions .btn { flex: 1; }
-  .bitacora-selector { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; }
+  .bitacora-selector { flex-wrap: nowrap; overflow-x: auto; overflow-y: visible; padding-bottom: 48px; }
   .bitacora-card { flex: 0 0 auto; }
   .summary-head { flex-direction: column; }
   .calendar { max-width: 100%; }
