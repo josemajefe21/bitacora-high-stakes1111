@@ -1,5 +1,4 @@
 {
-  "outputDirectory": ".",
   "rewrites": [
     {
       "source": "/((?!js/|css/|icons/|tests/|legacy/|api/).*)",
