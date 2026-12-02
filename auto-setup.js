@@ -130,7 +130,7 @@ async function setupFirebase() {
   console.log('');
   console.log('📱 Tu aplicación está disponible en:');
   console.log('   🌐 Firebase Hosting: https://bitacora-high-stakes.web.app');
-  console.log('   🚀 Vercel: https://bitacora-high-stakes-ncvy01an0-jos-projects-95267e50.vercel.app');
+  console.log('   🚀 Vercel: https://bitacora-high-stakes.vercel.app');
   console.log('');
   console.log('✨ Una vez que completes los pasos manuales, podrás:');
   console.log('   ✅ Crear cuentas de usuario');

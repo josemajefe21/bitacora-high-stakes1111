@@ -128,7 +128,7 @@ function protectCriticalOperations() {
         return result;
       } catch (error) {
         console.error("❌ Error en saveEntry protegido:", error);
-        alert("Error al guardar entrada. Se ha creado un respaldo automático.");
+        console.log("Error al guardar entrada. Se ha creado un respaldo automático.");
         throw error;
       }
     };
@@ -182,7 +182,7 @@ function verifyDataIntegrity() {
       const lastCount = localStorage.getItem('last_entry_count');
       if (lastCount && parseInt(lastCount) > totalEntries && totalEntries < parseInt(lastCount) * 0.5) {
         console.error("⚠️ POSIBLE PÉRDIDA DE DATOS DETECTADA");
-        alert("⚠️ Se detectó una posible pérdida de datos. Ejecuta emergencyRestore() en la consola.");
+        console.log("⚠️ Se detectó una posible pérdida de datos. Ejecuta emergencyRestore() en la consola.");
       }
       
       localStorage.setItem('last_entry_count', totalEntries.toString());
@@ -199,7 +199,7 @@ window.emergencyRestore = function() {
   );
   
   if (backupKeys.length === 0) {
-    alert("No se encontraron respaldos");
+    console.log("No se encontraron respaldos");
     return;
   }
   
@@ -228,7 +228,7 @@ window.emergencyRestore = function() {
     if (userBitacoras.length > 0) {
       selectBitacora(userBitacoras[0].id);
     }
-    alert(`✅ Datos restaurados desde ${latest.timestamp}`);
+    console.log(`✅ Datos restaurados desde ${latest.timestamp}`);
   }
 };
 

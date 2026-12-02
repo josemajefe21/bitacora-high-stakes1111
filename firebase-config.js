@@ -1,6 +1,8 @@
 // Configuración de Firebase
 // Configuración real del proyecto "bitacora-high-stakes"
 
+const SUPERADMIN_EMAIL = 'corraljm21@gmail.com';
+
 const firebaseConfig = {
   apiKey: "AIzaSyD0l5G0m876KUZYwDeoEVenWE_CCfcfFec",
   authDomain: "bitacora-high-stakes.firebaseapp.com",

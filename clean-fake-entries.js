@@ -87,12 +87,6 @@ function cleanFakeEntries() {
 
   console.log(`🎯 LIMPIEZA COMPLETADA: ${totalCleaned} entradas falsas eliminadas`);
   
-  if (totalCleaned > 0) {
-    alert(`✅ Limpieza exitosa!\n\n${totalCleaned} entradas falsas eliminadas.\nTus datos reales están seguros.`);
-  } else {
-    alert("✅ No se encontraron entradas falsas.\nTus datos están limpios.");
-  }
 }
 
-// Ejecutar la limpieza
-cleanFakeEntries(); 
+ 

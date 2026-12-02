@@ -1,0 +1,77 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function isSuperAdmin() {
+      return signedIn()
+        && request.auth.token.email.lower() == 'corraljm21@gmail.com';
+    }
+
+    function keepsPrivileges() {
+      return request.resource.data.status == resource.data.status
+        && request.resource.data.role == resource.data.role;
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isSuperAdmin();
+
+      allow create: if isOwner(userId)
+        && request.resource.data.email == request.auth.token.email
+        && (
+          (isSuperAdmin()
+            && request.resource.data.role == 'superadmin'
+            && request.resource.data.status == 'approved')
+          || (!isSuperAdmin()
+            && request.resource.data.role == 'user'
+            && request.resource.data.status == 'pending')
+        );
+
+      allow update: if isSuperAdmin() || (isOwner(userId) && keepsPrivileges());
+      allow delete: if isSuperAdmin();
+
+      match /bitacoras/{bitacoraId} {
+        allow read: if isOwner(userId) || isSuperAdmin();
+        allow write: if isOwner(userId) && (
+          isSuperAdmin()
+          || !exists(/databases/$(database)/documents/users/$(userId))
+          || get(/databases/$(database)/documents/users/$(userId)).data.status == 'approved'
+          || !get(/databases/$(database)/documents/users/$(userId)).data.keys().hasAny(['status'])
+        );
+      }
+
+      match /trash/{trashId} {
+        allow read: if isOwner(userId) || isSuperAdmin();
+        allow write: if isOwner(userId) && (
+          isSuperAdmin()
+          || get(/databases/$(database)/documents/users/$(userId)).data.status == 'approved'
+          || !get(/databases/$(database)/documents/users/$(userId)).data.keys().hasAny(['status'])
+        );
+      }
+    }
+
+    match /adminNotifications/{noteId} {
+      allow create: if signedIn()
+        && !isSuperAdmin()
+        && request.resource.data.kind == 'recovery'
+        && request.resource.data.read == false
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.actorEmail == request.auth.token.email.lower()
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() < 500
+        && request.resource.data.createdAt == request.time;
+      allow read: if isSuperAdmin();
+      allow update: if isSuperAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read == true;
+      allow delete: if isSuperAdmin();
+    }
+  }
+}

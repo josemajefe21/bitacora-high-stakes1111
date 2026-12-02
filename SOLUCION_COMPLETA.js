@@ -147,18 +147,18 @@ async function recuperarBitacoraPerdida() {
       
       console.log("✅ ¡RECUPERACIÓN EXITOSA!");
       console.log(`📋 Se recuperaron ${mejorFuente.length} bitácoras con ${maxEntradas} entradas totales`);
-      alert(`🎉 ¡BITÁCORA RECUPERADA!\n\nSe recuperaron ${mejorFuente.length} bitácoras con ${maxEntradas} entradas totales desde: ${fuenteElegida}\n\nTus datos han sido restaurados exitosamente.`);
+      console.log(`🎉 ¡BITÁCORA RECUPERADA!\n\nSe recuperaron ${mejorFuente.length} bitácoras con ${maxEntradas} entradas totales desde: ${fuenteElegida}\n\nTus datos han sido restaurados exitosamente.`);
       
       return true;
       
     } catch (error) {
       console.error("❌ Error durante la restauración:", error);
-      alert("❌ Error al restaurar los datos. Revisa la consola para más detalles.");
+      console.log("❌ Error al restaurar los datos. Revisa la consola para más detalles.");
       return false;
     }
   } else {
     console.log("❌ NO SE ENCONTRARON DATOS PARA RECUPERAR");
-    alert("❌ No se pudieron encontrar datos de bitácoras para recuperar.\n\nTe recomiendo:\n1. Verificar si estás usando la cuenta correcta\n2. Revisar la papelera de bitácoras\n3. Contactar soporte si tenías datos importantes");
+    console.log("❌ No se pudieron encontrar datos de bitácoras para recuperar.\n\nTe recomiendo:\n1. Verificar si estás usando la cuenta correcta\n2. Revisar la papelera de bitácoras\n3. Contactar soporte si tenías datos importantes");
     return false;
   }
 }
@@ -185,14 +185,14 @@ async function corregirPermisosFirebase() {
   // Verificar estado de autenticación
   if (typeof auth === 'undefined' || typeof db === 'undefined') {
     console.log("❌ Firebase no está inicializado correctamente");
-    alert("❌ Firebase no está configurado. Verifica la conexión a internet y recarga la página.");
+    console.log("❌ Firebase no está configurado. Verifica la conexión a internet y recarga la página.");
     return false;
   }
 
   const usuario = auth.currentUser;
   if (!usuario) {
     console.log("❌ Usuario no autenticado");
-    alert("❌ No estás autenticado. Por favor inicia sesión para acceder a tus datos.");
+    console.log("❌ No estás autenticado. Por favor inicia sesión para acceder a tus datos.");
     return false;
   }
 
@@ -229,7 +229,7 @@ async function corregirPermisosFirebase() {
   } catch (error) {
     console.error("❌ ERROR DE PERMISOS CONFIRMADO:", error);
     
-    alert(`❌ PROBLEMA DE PERMISOS DETECTADO\n\nError: ${error.message}\n\nPara solucionarlo:\n1. Abre Firebase Console\n2. Ve a Firestore Database > Rules\n3. Copia las reglas que aparecerán en la consola\n4. Haz clic en "Publicar"`);
+    console.log(`❌ PROBLEMA DE PERMISOS DETECTADO\n\nError: ${error.message}\n\nPara solucionarlo:\n1. Abre Firebase Console\n2. Ve a Firestore Database > Rules\n3. Copia las reglas que aparecerán en la consola\n4. Haz clic en "Publicar"`);
     
     // Mostrar reglas correctas
     const reglasCorrectas = `rules_version = '2';
@@ -295,7 +295,7 @@ async function verificarPapelera() {
         if (typeof showTrashManager === 'function') {
           showTrashManager();
         } else {
-          alert("El gestor de papelera no está disponible. Recarga la página e intenta de nuevo.");
+          console.log("El gestor de papelera no está disponible. Recarga la página e intenta de nuevo.");
         }
       }
     } else {
@@ -366,10 +366,10 @@ async function solucionarTodosLosProblemas() {
   
   if (problemasSolucionados >= 3) {
     console.log("🎉 ¡SOLUCIÓN EXITOSA!");
-    alert(`🎉 ¡PROBLEMAS SOLUCIONADOS!\n\nSe solucionaron ${problemasSolucionados} de ${problemasTotal} problemas.\n\nTu aplicación debería funcionar correctamente ahora.`);
+    console.log(`🎉 ¡PROBLEMAS SOLUCIONADOS!\n\nSe solucionaron ${problemasSolucionados} de ${problemasTotal} problemas.\n\nTu aplicación debería funcionar correctamente ahora.`);
   } else {
     console.log("⚠️ Algunos problemas requieren atención manual");
-    alert(`⚠️ SOLUCIÓN PARCIAL\n\nSe solucionaron ${problemasSolucionados} de ${problemasTotal} problemas.\n\nRevisa la consola para ver qué requiere atención manual.`);
+    console.log(`⚠️ SOLUCIÓN PARCIAL\n\nSe solucionaron ${problemasSolucionados} de ${problemasTotal} problemas.\n\nRevisa la consola para ver qué requiere atención manual.`);
   }
   
   console.log("\n🔧 FUNCIONES DISPONIBLES:");
@@ -383,11 +383,3 @@ async function solucionarTodosLosProblemas() {
 console.log("🚀 SCRIPT DE SOLUCIÓN COMPLETA CARGADO");
 console.log("📋 Para ejecutar, usa: solucionarTodosLosProblemas()");
 console.log("🆘 Para recuperación directa: recuperarBitacoraPerdida()");
-
-// Auto-ejecutar si no hay datos cargados
-setTimeout(() => {
-  if (typeof userBitacoras === 'undefined' || userBitacoras.length === 0) {
-    console.log("⚠️ No se detectaron datos, ejecutando recuperación automática...");
-    solucionarTodosLosProblemas();
-  }
-}, 3000); 

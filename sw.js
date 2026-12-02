@@ -1,57 +1,35 @@
-const CACHE_NAME = 'bitacora-cache-v3';
-const urlsToCache = [
-  '/',
-  '/indexPVZ.html',
-  '/design-system.css',
-  '/manifest.json',
-  'https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=DM+Serif+Display&display=swap'
-];
+const CACHE_NAME = 'bitacora-cache-v11';
+const APP_SHELL = ['/', '/indexPVZ.html', '/design-system.css', '/manifest.json'];
 
 self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(urlsToCache))
-  );
-  // Forzar activación inmediata
   self.skipWaiting();
+  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)));
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then(cacheNames => {
-      return Promise.all(
-        cacheNames.map(cacheName => {
-          if (cacheName !== CACHE_NAME) {
-            console.log('🗑️ Eliminando cache antiguo:', cacheName);
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    })
+    caches.keys().then(cacheNames => Promise.all(
+      cacheNames.filter(name => name !== CACHE_NAME).map(name => caches.delete(name))
+    )).then(() => self.clients.claim())
   );
-  // Tomar control inmediato de todas las pestañas
-  return self.clients.claim();
 });
 
 self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
   event.respondWith(
-    caches.match(event.request)
+    fetch(request)
       .then(response => {
-        if (response) {
-          return response;
+        if (response && response.status === 200) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
         }
-        return fetch(event.request)
-          .then(response => {
-            if (!response || response.status !== 200 || response.type !== 'basic') {
-              return response;
-            }
-            const responseToCache = response.clone();
-            caches.open(CACHE_NAME)
-              .then(cache => {
-                cache.put(event.request, responseToCache);
-              });
-            return response;
-          });
+        return response;
       })
+      .catch(() => caches.match(request).then(cached => cached || caches.match('/indexPVZ.html')))
   );
-}); 
+});

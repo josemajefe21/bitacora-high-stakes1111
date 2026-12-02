@@ -95,15 +95,15 @@ async function emergencyDataRecovery() {
       }
       
       console.log("✅ DATOS RESTAURADOS EXITOSAMENTE");
-      alert(`¡Datos recuperados! Se encontraron ${maxEntries} entradas. Los datos han sido restaurados desde ${bestSource}.`);
+      console.log(`¡Datos recuperados! Se encontraron ${maxEntries} entradas. Los datos han sido restaurados desde ${bestSource}.`);
       
     } catch (error) {
       console.error("Error al restaurar datos:", error);
-      alert("Error al restaurar los datos. Por favor revisa la consola para más detalles.");
+      console.log("Error al restaurar los datos. Por favor revisa la consola para más detalles.");
     }
   } else {
     console.log("❌ NO SE ENCONTRARON DATOS PARA RECUPERAR");
-    alert("No se pudieron encontrar datos para recuperar. Es posible que se hayan perdido permanentemente.");
+    console.log("No se pudieron encontrar datos para recuperar. Es posible que se hayan perdido permanentemente.");
   }
 
   return recoveredData;
@@ -131,9 +131,6 @@ function createEmergencyBackup() {
     console.log("❌ No hay datos para respaldar");
   }
 }
-
-// Ejecutar automáticamente
-emergencyDataRecovery();
 
 console.log("\n🆘 COMANDOS DISPONIBLES:");
 console.log("emergencyDataRecovery() - Volver a ejecutar recuperación");

@@ -31,7 +31,7 @@ if (originalSaveEditedEntry) {
     
     // Verificar que tenemos datos válidos
     if (!selectedBitacora || !userBitacoras || userBitacoras.length === 0) {
-      alert("❌ Error: No hay datos válidos para editar. Cancela esta operación.");
+      console.log("❌ Error: No hay datos válidos para editar. Cancela esta operación.");
       return;
     }
     
@@ -132,12 +132,12 @@ window.emergencyRestore = function() {
       if (userBitacoras.length > 0) {
         selectBitacora(userBitacoras[0].id);
       }
-      alert(`✅ Datos restaurados desde respaldo del ${latestBackup.timestamp}`);
+      console.log(`✅ Datos restaurados desde respaldo del ${latestBackup.timestamp}`);
       console.log("✅ Restauración completada");
     }
   } else {
     console.log("❌ No se encontraron respaldos");
-    alert("No se encontraron respaldos locales");
+    console.log("No se encontraron respaldos locales");
   }
 };
 
@@ -178,13 +178,3 @@ console.log("✅ PROTECCIONES APLICADAS");
 console.log("📞 Comandos disponibles:");
 console.log("emergencyRestore() - Restaurar desde respaldo más reciente");
 console.log("emergencyDataRecovery() - Búsqueda completa de datos");
-
-// Auto-ejecutar recuperación si no hay datos
-if (!userBitacoras || userBitacoras.length === 0) {
-  console.log("⚠️ No hay datos cargados, ejecutando recuperación automática...");
-  setTimeout(() => {
-    if (typeof emergencyDataRecovery === 'function') {
-      emergencyDataRecovery();
-    }
-  }, 2000);
-} 

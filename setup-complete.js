@@ -8,7 +8,7 @@ console.log('🔑 API Key: AIzaSyD0l5G0m876KUZYwDeoEVenWE_CCfcfFec');
 console.log('');
 console.log('🌐 URLs de tu aplicación:');
 console.log('   Firebase Hosting: https://bitacora-high-stakes.web.app');
-console.log('   Vercel: https://bitacora-high-stakes-ncvy01an0-jos-projects-95267e50.vercel.app');
+console.log('   Vercel: https://bitacora-high-stakes.vercel.app');
 console.log('');
 console.log('🔧 PASOS PARA CONFIGURAR FIREBASE:');
 console.log('');
