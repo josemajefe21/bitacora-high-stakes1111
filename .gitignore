@@ -77,4 +77,15 @@ ui-debug.log
 *.tmp
 *.temp
 
+# Tests
+tests/node_modules/
+tests/playwright-report/
+tests/test-results/
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+deployed-firestore.rules
+deployed-release.json
+
 .vercel

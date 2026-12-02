@@ -9,14 +9,61 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == userId;
     }
 
-    function isSuperAdmin() {
+    function isSuperAdminByEmail() {
       return signedIn()
         && request.auth.token.email.lower() == 'corraljm21@gmail.com';
+    }
+
+    function isSuperAdminByUid() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/system/admins/$(request.auth.uid));
+    }
+
+    function isSuperAdmin() {
+      return isSuperAdminByEmail() || isSuperAdminByUid();
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isApproved() {
+      return signedIn() && (
+        isSuperAdmin()
+        || (exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && userDoc().data.status == 'approved')
+      );
     }
 
     function keepsPrivileges() {
       return request.resource.data.status == resource.data.status
         && request.resource.data.role == resource.data.role;
+    }
+
+    function memberPath(workspaceId) {
+      return /databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid);
+    }
+
+    function isActiveMember(workspaceId) {
+      return isApproved()
+        && exists(memberPath(workspaceId))
+        && get(memberPath(workspaceId)).data.status == 'active';
+    }
+
+    function isWsAdmin(workspaceId) {
+      return isActiveMember(workspaceId)
+        && get(memberPath(workspaceId)).data.access == 'admin';
+    }
+
+    function unchanged(field) {
+      return !(field in request.resource.data)
+        || (field in resource.data && request.resource.data[field] == resource.data[field])
+        || (!(field in resource.data) && !(field in request.resource.data));
+    }
+
+    match /system/admins/{uid} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
     }
 
     match /users/{userId} {
@@ -38,26 +85,17 @@ service cloud.firestore {
 
       match /bitacoras/{bitacoraId} {
         allow read: if isOwner(userId) || isSuperAdmin();
-        allow write: if isOwner(userId) && (
-          isSuperAdmin()
-          || !exists(/databases/$(database)/documents/users/$(userId))
-          || get(/databases/$(database)/documents/users/$(userId)).data.status == 'approved'
-          || !get(/databases/$(database)/documents/users/$(userId)).data.keys().hasAny(['status'])
-        );
+        allow write: if isOwner(userId) && isApproved();
       }
 
       match /trash/{trashId} {
         allow read: if isOwner(userId) || isSuperAdmin();
-        allow write: if isOwner(userId) && (
-          isSuperAdmin()
-          || get(/databases/$(database)/documents/users/$(userId)).data.status == 'approved'
-          || !get(/databases/$(database)/documents/users/$(userId)).data.keys().hasAny(['status'])
-        );
+        allow write: if isOwner(userId) && isApproved();
       }
     }
 
     match /adminNotifications/{noteId} {
-      allow create: if signedIn()
+      allow create: if isApproved()
         && !isSuperAdmin()
         && request.resource.data.kind == 'recovery'
         && request.resource.data.read == false
@@ -72,6 +110,72 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
         && request.resource.data.read == true;
       allow delete: if isSuperAdmin();
+    }
+
+    match /workspaces/{workspaceId} {
+      allow read: if isActiveMember(workspaceId) || isSuperAdmin();
+      allow create: if isApproved()
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update, delete: if isWsAdmin(workspaceId) || isSuperAdmin();
+
+      match /members/{memberId} {
+        allow read: if isActiveMember(workspaceId) || isSuperAdmin();
+        allow create: if (isWsAdmin(workspaceId) || isSuperAdmin())
+          && request.resource.data.uid == memberId;
+        allow update: if (isWsAdmin(workspaceId) || isSuperAdmin())
+          && request.auth.uid != memberId;
+        allow delete: if isWsAdmin(workspaceId) || isSuperAdmin();
+      }
+
+      match /settings/{settingId} {
+        allow read: if isActiveMember(workspaceId) || isSuperAdmin();
+        allow write: if isWsAdmin(workspaceId) || isSuperAdmin();
+      }
+
+      match /categories/{categoryId} {
+        allow read: if isActiveMember(workspaceId) || isSuperAdmin();
+        allow write: if isWsAdmin(workspaceId) || isSuperAdmin();
+      }
+
+      match /bitacoras/{bitacoraId} {
+        allow read: if isActiveMember(workspaceId) || isSuperAdmin();
+        allow write: if isActiveMember(workspaceId);
+
+        match /entries/{entryId} {
+          allow read: if isActiveMember(workspaceId) || isSuperAdmin();
+          allow create: if isActiveMember(workspaceId);
+          allow update: if isActiveMember(workspaceId);
+          allow delete: if isWsAdmin(workspaceId) || isSuperAdmin();
+        }
+      }
+
+      match /tickets/{ticketId} {
+        allow read: if isActiveMember(workspaceId) || isSuperAdmin();
+        allow create: if isActiveMember(workspaceId)
+          && request.resource.data.createdByUid == request.auth.uid
+          && request.resource.data.workspaceId == workspaceId;
+        allow update: if isActiveMember(workspaceId);
+        allow delete: if isWsAdmin(workspaceId) || isSuperAdmin();
+
+        match /events/{eventId} {
+          allow read: if isActiveMember(workspaceId) || isSuperAdmin();
+          allow create: if isActiveMember(workspaceId)
+            && request.resource.data.actorUid == request.auth.uid
+            && request.resource.data.at == request.time
+            && request.resource.data.id == eventId;
+          allow update, delete: if false;
+        }
+      }
+
+      match /recurringTemplates/{templateId} {
+        allow read: if isActiveMember(workspaceId) || isSuperAdmin();
+        allow write: if isActiveMember(workspaceId);
+      }
+
+      match /migrationRuns/{runId} {
+        allow read: if isActiveMember(workspaceId) || isSuperAdmin();
+        allow write: if isWsAdmin(workspaceId) || isSuperAdmin();
+      }
     }
   }
 }

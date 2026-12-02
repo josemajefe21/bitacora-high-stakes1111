@@ -31,17 +31,35 @@ try {
   // Los settings ya fueron aplicados, ignorar error
 }
 
-// Habilitar persistencia offline
-db.enablePersistence({ synchronizeTabs: true })
-  .then(() => {
-    console.log('✅ Persistencia offline habilitada');
-  })
-  .catch((err) => {
-    if (err.code == 'failed-precondition') {
-      console.log('⚠️ Persistencia falló - múltiples pestañas abiertas');
-    } else if (err.code == 'unimplemented') {
-      console.log('⚠️ Persistencia no soportada por el navegador');
-    } else {
-      console.log('⚠️ Error en persistencia:', err);
-    }
-  }); 
+// Emulator hook: only on localhost with ?emulator=1 (never in production hostnames)
+(function connectEmulatorsIfRequested() {
+  try {
+    const host = window.location.hostname;
+    const params = new URLSearchParams(window.location.search);
+    const local = host === 'localhost' || host === '127.0.0.1';
+    if (!local || params.get('emulator') !== '1') return;
+    console.info('[firebase] Conectando a emuladores locales');
+    auth.useEmulator('http://127.0.0.1:9099');
+    db.useEmulator('127.0.0.1', 8080);
+    window.__BHS_EMULATORS__ = true;
+  } catch (err) {
+    console.warn('[firebase] No se pudieron conectar emuladores:', err);
+  }
+})();
+
+// Habilitar persistencia offline (omitir en modo emulador para pruebas deterministas)
+if (!window.__BHS_EMULATORS__) {
+  db.enablePersistence({ synchronizeTabs: true })
+    .then(() => {
+      console.log('✅ Persistencia offline habilitada');
+    })
+    .catch((err) => {
+      if (err.code == 'failed-precondition') {
+        console.log('⚠️ Persistencia falló - múltiples pestañas abiertas');
+      } else if (err.code == 'unimplemented') {
+        console.log('⚠️ Persistencia no soportada por el navegador');
+      } else {
+        console.log('⚠️ Error en persistencia:', err);
+      }
+    });
+}

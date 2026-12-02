@@ -1,6 +1,7 @@
 {
   "name": "bitacora-high-stakes",
   "version": "1.0.0",
+  "type": "module",
   "description": "Aplicación web profesional para seguimiento de cultivos con sistema de usuarios",
   "main": "indexPVZ.html",
   "scripts": {
@@ -20,7 +21,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/tu-usuario/bitacora-high-stakes"
+    "url": "https://github.com/josemajefe21/bitacora-high-stakes1111"
   },
   "engines": {
     "node": ">=14.0.0"

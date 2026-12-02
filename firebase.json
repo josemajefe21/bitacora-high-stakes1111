@@ -1,6 +1,7 @@
 {
   "firestore": {
-    "rules": "firestore.rules"
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
   },
   "hosting": {
     "public": ".",
@@ -14,7 +15,11 @@
       ".vercel",
       "FIREBASE_SETUP.md",
       "DEPLOY.md",
-      "README.md"
+      "README.md",
+      "tests/**",
+      "docs/**",
+      "legacy/**",
+      "*.md"
     ],
     "rewrites": [
       {
@@ -22,5 +27,18 @@
         "destination": "/indexPVZ.html"
       }
     ]
+  },
+  "emulators": {
+    "auth": {
+      "port": 9099
+    },
+    "firestore": {
+      "port": 8080
+    },
+    "ui": {
+      "enabled": true,
+      "port": 4000
+    },
+    "singleProjectMode": true
   }
-} 
+}

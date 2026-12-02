@@ -1219,6 +1219,23 @@ body[data-app-view="recursos"] #recursosPanel,
 body[data-app-view="configuracion"] #settingsPanel,
 body[data-app-view="administracion"] #adminPanel { display: block !important; }
 
+body[data-app-view="operaciones"] #bitacoraSelector,
+body[data-app-view="operaciones"] #newBitacoraForm,
+body[data-app-view="operaciones"] #mainContent,
+body[data-app-view="operaciones"] #cultivosLabel,
+body[data-app-view="equipo"] #bitacoraSelector,
+body[data-app-view="equipo"] #newBitacoraForm,
+body[data-app-view="equipo"] #mainContent,
+body[data-app-view="equipo"] #cultivosLabel,
+body[data-app-view="alertas"] #bitacoraSelector,
+body[data-app-view="alertas"] #newBitacoraForm,
+body[data-app-view="alertas"] #mainContent,
+body[data-app-view="alertas"] #cultivosLabel { display: none !important; }
+
+body[data-app-view="operaciones"] #opsPanel,
+body[data-app-view="equipo"] #teamPanel,
+body[data-app-view="alertas"] #alertsPanel { display: block !important; }
+
 .auth-note { color: var(--text-muted); font-size: 13px; margin: 8px 0 0; }
 .admin-table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 14px; }
 .admin-table th, .admin-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }

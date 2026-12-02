@@ -1,0 +1,191 @@
+/* Operaciones / tickets — tokens extendidos sobre design-system.css */
+
+:root {
+  --success: #2E7D4F;
+  --info: #0ea5e9;
+  --aging-verde: #2E7D4F;
+  --aging-amarillo: #C4A36A;
+  --aging-naranja: #D97706;
+  --aging-rojo: #C98989;
+  --aging-rojo-intenso: #9B1C1C;
+}
+
+body.dark-mode {
+  --success: #4ade80;
+  --info: #38bdf8;
+  --aging-verde: #4ade80;
+  --aging-amarillo: #fbbf24;
+  --aging-naranja: #fb923c;
+  --aging-rojo: #f87171;
+  --aging-rojo-intenso: #ef4444;
+}
+
+.ops-shell {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.ops-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ops-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-3);
+}
+
+.ops-metric {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+}
+
+.ops-metric strong {
+  display: block;
+  font-size: 1.4rem;
+  color: var(--primary);
+}
+
+.ops-metric span {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.ticket-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.ticket-card__top {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.ticket-code {
+  font-family: var(--serif);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.aging-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: var(--radius-sm);
+  padding: 0.15rem 0.5rem;
+  font-size: 0.75rem;
+  border: 1px solid var(--border);
+}
+
+.aging-chip[data-level="verde"] { color: var(--aging-verde); border-color: var(--aging-verde); }
+.aging-chip[data-level="amarillo"] { color: var(--aging-amarillo); border-color: var(--aging-amarillo); }
+.aging-chip[data-level="naranja"] { color: var(--aging-naranja); border-color: var(--aging-naranja); }
+.aging-chip[data-level="rojo"] { color: var(--aging-rojo); border-color: var(--aging-rojo); }
+.aging-chip[data-level="rojo_intenso"] { color: var(--aging-rojo_intenso); border-color: var(--aging-rojo_intenso); font-weight: 700; }
+
+.kanban {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.kanban-col {
+  background: var(--surface-muted);
+  border-radius: var(--radius-md);
+  padding: var(--space-2);
+  min-height: 120px;
+}
+
+.kanban-col h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.alerts-panel {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.alert-group h4 {
+  margin: 0 0 var(--space-1);
+}
+
+.sync-indicator {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.sync-indicator[data-state="pending"] { color: var(--aging-naranja); }
+.sync-indicator[data-state="synced"] { color: var(--success); }
+.sync-indicator[data-state="error"] { color: var(--danger); }
+
+.quick-ticket-fab {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(var(--tabbar-h, 64px) + 1rem);
+  z-index: 40;
+  border: none;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  padding: 0.85rem 1.1rem;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.timeline li {
+  border-left: 2px solid var(--border-strong);
+  padding-left: var(--space-3);
+}
+
+.team-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-3);
+}
+
+.ops-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ops-filters select,
+.ops-filters input {
+  min-height: 2.25rem;
+}
+
+body[data-app-view="operaciones"] #opsPanel,
+body[data-app-view="equipo"] #teamPanel,
+body[data-app-view="alertas"] #alertsPanel {
+  display: block;
+}
+
+#opsPanel,
+#teamPanel,
+#alertsPanel {
+  display: none;
+}

@@ -1,5 +1,5 @@
-const CACHE_NAME = 'bitacora-cache-v11';
-const APP_SHELL = ['/', '/indexPVZ.html', '/design-system.css', '/manifest.json'];
+const CACHE_NAME = 'bitacora-cache-v12';
+const APP_SHELL = ['/', '/indexPVZ.html', '/design-system.css', '/css/operations.css', '/manifest.json'];
 
 self.addEventListener('install', event => {
   self.skipWaiting();
@@ -21,15 +21,25 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  const isNavigate = request.mode === 'navigate'
+    || (request.headers.get('accept') || '').includes('text/html');
+
   event.respondWith(
     fetch(request)
       .then(response => {
-        if (response && response.status === 200) {
+        if (response && response.status === 200 && response.type === 'basic') {
           const copy = response.clone();
           caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
         }
         return response;
       })
-      .catch(() => caches.match(request).then(cached => cached || caches.match('/indexPVZ.html')))
+      .catch(() => {
+        return caches.match(request).then(cached => {
+          if (cached) return cached;
+          // Only fall back to the app shell for navigations — never for JS/CSS/assets
+          if (isNavigate) return caches.match('/indexPVZ.html');
+          return Response.error();
+        });
+      })
   );
 });

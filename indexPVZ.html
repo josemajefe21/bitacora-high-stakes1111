@@ -23,6 +23,7 @@
   <script src="firebase-config.js"></script>
   <!-- Fuente divertida tipo cartoon -->
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=DM+Serif+Display&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/operations.css">
   <style>
     :root {
       --primary-color: #4ade80;
@@ -1508,6 +1509,15 @@
         <button type="button" class="nav-item" data-nav="calendario" onclick="setAppView('calendario')">
           <svg class="icon"><use href="#i-calendar"></use></svg><span class="nav-label">Calendario</span>
         </button>
+        <button type="button" class="nav-item" data-nav="operaciones" onclick="setAppView('operaciones')">
+          <svg class="icon"><use href="#i-clipboard-list"></use></svg><span class="nav-label">Operaciones</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="equipo" onclick="setAppView('equipo')">
+          <svg class="icon"><use href="#i-bar-chart-3"></use></svg><span class="nav-label">Equipo</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="alertas" onclick="setAppView('alertas')">
+          <svg class="icon"><use href="#i-bell"></use></svg><span class="nav-label">Alertas</span>
+        </button>
         <button type="button" class="nav-item" data-nav="estadisticas" onclick="setAppView('estadisticas')">
           <svg class="icon"><use href="#i-bar-chart-3"></use></svg><span class="nav-label">Estadísticas</span>
         </button>
@@ -1546,6 +1556,7 @@
           <div class="header-titles">
             <h1>Bitácora High Stakes</h1>
             <p class="header-kicker">Registro, análisis y evolución de tu cultivo</p>
+            <span id="syncIndicator" class="sync-indicator" data-state=""></span>
           </div>
           <div class="header-actions">
             <div class="notice-wrap" id="noticeWrap" hidden style="display:none">
@@ -2034,6 +2045,80 @@
       </div>
     </div>
 
+    <section id="opsPanel" class="ops-shell panel-card" aria-label="Operaciones">
+      <div class="ops-toolbar">
+        <div>
+          <h2>Operaciones</h2>
+          <p class="panel-lead">Estado operativo del Workspace CannaVital</p>
+        </div>
+        <div class="ops-filters">
+          <select id="opsFilterStatus" onchange="window.BHS && BHS.refreshOperations()">
+            <option value="">Estado</option>
+            <option value="pendiente">Pendiente</option>
+            <option value="en_proceso">En proceso</option>
+            <option value="en_espera">En espera</option>
+            <option value="bloqueado">Bloqueado</option>
+            <option value="en_revision">En revisión</option>
+            <option value="completado">Completado</option>
+            <option value="cancelado">Cancelado</option>
+          </select>
+          <select id="opsFilterPriority" onchange="window.BHS && BHS.refreshOperations()">
+            <option value="">Prioridad</option>
+            <option value="baja">Baja</option>
+            <option value="media">Media</option>
+            <option value="alta">Alta</option>
+            <option value="critica">Crítica</option>
+          </select>
+          <select id="opsFilterCategory" onchange="window.BHS && BHS.refreshOperations()">
+            <option value="">Categoría</option>
+            <option value="cultivo">Cultivo</option>
+            <option value="control_calidad">Control y calidad</option>
+            <option value="infraestructura">Infraestructura</option>
+            <option value="mantenimiento">Mantenimiento</option>
+            <option value="limpieza">Limpieza</option>
+            <option value="proveedores">Proveedores</option>
+            <option value="administracion">Administración</option>
+            <option value="documentacion">Documentación</option>
+            <option value="investigacion">Investigación</option>
+            <option value="capacitacion">Capacitación</option>
+            <option value="logistica">Logística</option>
+            <option value="tecnologia">Tecnología</option>
+            <option value="organizacion">Organización interna</option>
+            <option value="general">General</option>
+          </select>
+          <select id="opsSort" onchange="window.BHS && BHS.refreshOperations()">
+            <option value="inactivity">Orden: inactividad</option>
+            <option value="age">Orden: antigüedad</option>
+            <option value="priority">Orden: prioridad</option>
+            <option value="due">Orden: vencimiento</option>
+          </select>
+          <label><input type="checkbox" id="opsOnlyMine" onchange="window.BHS && BHS.refreshOperations()"> Mis tickets</label>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="window.BHS && BHS.ensureCannaVitalWorkspace().then(()=>BHS.refreshOperations())">Actualizar</button>
+        </div>
+      </div>
+      <div id="opsMetrics" class="ops-metrics"></div>
+      <h3>Lista</h3>
+      <div id="opsTicketList" class="alerts-panel"></div>
+      <h3>Kanban</h3>
+      <div id="opsKanban"></div>
+    </section>
+
+    <section id="teamPanel" class="ops-shell panel-card" aria-label="Equipo">
+      <h2>Equipo</h2>
+      <p class="panel-lead">Participación y distribución de responsabilidades — sin rankings de rendimiento</p>
+      <div id="teamPanelBody"></div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" onclick="window.BHS && BHS.exportTeam()">Exportar estadísticas</button>
+        <button type="button" class="btn btn-ghost" onclick="window.BHS && BHS.exportWsBackup()">Respaldo Workspace</button>
+      </div>
+    </section>
+
+    <section id="alertsPanel" class="ops-shell panel-card" aria-label="Alertas">
+      <h2>Centro de alertas</h2>
+      <p class="panel-lead">Calculado desde fechas existentes — sin reescrituras artificiales</p>
+      <div id="alertsPanelBody"></div>
+    </section>
+
     <nav class="mobile-tabbar" aria-label="Navegación móvil">
       <button type="button" class="tab-item is-active" data-nav="inicio" onclick="setAppView('inicio')">
         <svg class="icon"><use href="#i-house"></use></svg>Inicio
@@ -2041,8 +2126,8 @@
       <button type="button" class="tab-item" data-nav="bitacora" onclick="setAppView('bitacora')">
         <svg class="icon"><use href="#i-clipboard-list"></use></svg>Bitácora
       </button>
-      <button type="button" class="tab-item" data-nav="cultivos" onclick="setAppView('cultivos')">
-        <svg class="icon"><use href="#i-sprout"></use></svg>Cultivos
+      <button type="button" class="tab-item" data-nav="operaciones" onclick="setAppView('operaciones')">
+        <svg class="icon"><use href="#i-clipboard-list"></use></svg>Ops
       </button>
       <button type="button" class="tab-item" data-nav="calendario" onclick="setAppView('calendario')">
         <svg class="icon"><use href="#i-calendar"></use></svg>Calendario
@@ -2051,6 +2136,11 @@
         <svg class="icon"><use href="#i-menu"></use></svg>Más
       </button>
     </nav>
+  </div>
+
+  <button type="button" id="quickTicketFab" class="quick-ticket-fab" aria-label="Registrar actividad">+ Actividad</button>
+  <div class="modal" id="quickTicketModal" hidden>
+    <div class="modal-content" id="quickTicketModalBody"></div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
@@ -2343,10 +2433,30 @@
     let luces = [];
     let extractores = [];
     let cepas = [];                 // ✅ MOVIDA A GLOBAL DESDE FUNCIÓN
+    let bitacoraDirty = false;      // evita autosave que pisa datos ajenos sin cambios locales
     
     // 📅 VARIABLES PARA NAVEGACIÓN DE SEMANAS
     let currentWeekOffset = 0;      // 0 = semana actual, -1 = semana anterior, etc.
     let viewingDate = new Date();   // Fecha que estamos viendo actualmente
+
+    function escapeHtml(value) {
+      if (value == null) return '';
+      return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function newEntryId() {
+      if (window.crypto && crypto.randomUUID) return 'entry_' + crypto.randomUUID().replace(/-/g, '');
+      return 'entry_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    }
+
+    function markBitacoraDirty() {
+      bitacoraDirty = true;
+    }
 
     const moodStates = [
       { value: 1, icon: '😞', label: 'Mal día', color: '#C98989' },
@@ -2469,12 +2579,21 @@
     }
 
     function setAppView(view) {
-      const allowed = ['inicio', 'bitacora', 'cultivos', 'calendario', 'estadisticas', 'recursos', 'configuracion', 'administracion'];
+      const allowed = ['inicio', 'bitacora', 'cultivos', 'calendario', 'estadisticas', 'recursos', 'configuracion', 'administracion', 'operaciones', 'equipo', 'alertas'];
       if (!allowed.includes(view) || (view === 'administracion' && !isSuperAdmin)) view = 'inicio';
       if (view === 'administracion') {
         loadAdminRequests();
         refreshAdminNotices();
         loadAdminAccounts();
+      }
+      if ((view === 'operaciones' || view === 'equipo' || view === 'alertas') && window.BHS) {
+        window.BHS.ensureCannaVitalWorkspace()
+          .then(() => {
+            if (view === 'operaciones') window.BHS.refreshOperations();
+            if (view === 'equipo') window.BHS.refreshTeam();
+            if (view === 'alertas') window.BHS.refreshAlerts();
+          })
+          .catch((err) => showToast(err.message || 'No se pudo abrir el workspace'));
       }
       document.body.dataset.appView = view;
       document.querySelectorAll('[data-nav]').forEach(el => {
@@ -2555,33 +2674,21 @@
       }
     });
 
-    // Auto-guardado cada 30 segundos
+    // Auto-guardado cada 30 segundos (solo si hay cambios locales pendientes)
     setInterval(() => {
-      if (userBitacoras && userBitacoras.length > 0) {
+      if (userBitacoras && userBitacoras.length > 0 && currentUser) {
         try {
-          localStorage.setItem('bitacoras', JSON.stringify(userBitacoras));
-          localStorage.setItem(`auto_save_${Date.now()}`, JSON.stringify({
-            timestamp: new Date().toISOString(),
-            userBitacoras: userBitacoras,
-            type: 'continuous_auto_save'
-          }));
+          const scopedKey = `bhs:${currentUser.uid}:bitacoras`;
+          localStorage.setItem(scopedKey, JSON.stringify(userBitacoras));
           
-          if (currentUser && selectedBitacora) {
+          if (bitacoraDirty && selectedBitacora) {
             const current = userBitacoras.find(bitacora => bitacora.id === selectedBitacora.id) || selectedBitacora;
-            saveBitacoraToFirestore(current).catch(error => {
+            saveBitacoraToFirestore(current).then(() => {
+              bitacoraDirty = false;
+              console.log("🔄 Auto-guardado completado:", new Date().toLocaleTimeString());
+            }).catch(error => {
               console.error("Error en auto-guardado Firebase:", error);
             });
-          }
-          
-          console.log("🔄 Auto-guardado completado:", new Date().toLocaleTimeString());
-          
-          // Limpiar respaldos antiguos
-          const autoSaveKeys = Object.keys(localStorage).filter(key => key.startsWith('auto_save_'));
-          if (autoSaveKeys.length > 20) {
-            autoSaveKeys.sort();
-            for (let i = 0; i < autoSaveKeys.length - 20; i++) {
-              localStorage.removeItem(autoSaveKeys[i]);
-            }
           }
         } catch (error) {
           console.error("Error en auto-guardado:", error);
@@ -2994,6 +3101,9 @@
 
     async function logout() {
       try {
+        if (window.BHS && typeof window.BHS.onSecureLogout === 'function') {
+          await window.BHS.onSecureLogout();
+        }
         await auth.signOut();
         // El onAuthStateChanged se encargará del resto
       } catch (error) {
@@ -3278,6 +3388,8 @@
     }
 
     function problemEntries(bitacora) {
+      // Corrección: el tracker usa bitacora.problems (no entries.problems)
+      if (bitacora && Array.isArray(bitacora.problems)) return bitacora.problems;
       const list = bitacora && bitacora.entries && bitacora.entries.problems;
       return Array.isArray(list) ? list : [];
     }
@@ -3846,6 +3958,7 @@
       }
 
       const entry = {
+        id: newEntryId(),
         date,
         mood: selectedMood,
         tasks: document.getElementById('tasks').value,
@@ -3856,7 +3969,8 @@
         nutrients: document.getElementById('nutrients').value,
         ph: document.getElementById('waterPh').value,
         ec: document.getElementById('waterConductivity').value,
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
+        createdByUid: currentUser.uid
       };
 
       if (saveBtn) saveBtn.disabled = true;
@@ -3871,20 +3985,37 @@
           if (!Array.isArray(userBitacoras[bitacoraIndex].entries[selectedStage])) {
             userBitacoras[bitacoraIndex].entries[selectedStage] = [];
           }
-          let entries = userBitacoras[bitacoraIndex].entries[selectedStage].filter(e => e.date !== date);
+          const existingSameDay = userBitacoras[bitacoraIndex].entries[selectedStage].filter(e => e.date === date);
+          let mode = 'add';
+          if (existingSameDay.length) {
+            const choice = window.confirm(
+              `Ya hay ${existingSameDay.length} registro(s) el ${date} en esta etapa.\n\nAceptar = agregar otro registro\nCancelar = reemplazar el existente`
+            );
+            mode = choice ? 'add' : 'replace';
+          }
+          let entries;
+          if (mode === 'replace') {
+            entries = userBitacoras[bitacoraIndex].entries[selectedStage].filter(e => e.date !== date);
+            entry.createdAt = existingSameDay[0].createdAt || entry.createdAt;
+            entry.id = existingSameDay[0].id || entry.id;
+          } else {
+            entries = [...userBitacoras[bitacoraIndex].entries[selectedStage]];
+          }
           entries.push(entry);
           userBitacoras[bitacoraIndex].entries[selectedStage] = entries;
           
           selectedBitacora = userBitacoras[bitacoraIndex];
+          markBitacoraDirty();
           
           // Guardar en Firestore
           await saveBitacoraToFirestore(selectedBitacora);
+          bitacoraDirty = false;
           
           // Actualizar UI
           renderHistory();
           renderCalendar();
           updateWeeklySummary();
-          showToast('Registro guardado correctamente');
+          showToast(mode === 'add' && existingSameDay.length ? 'Registro adicional guardado' : 'Registro guardado correctamente');
         }
       } catch (error) {
         console.error('Error al guardar entrada:', error);
@@ -4611,17 +4742,17 @@
         div.innerHTML = `
           <div class="entry-top">
             <div>
-              <strong class="entry-date">${e.date}</strong>
-              <span class="entry-mood">${moodEmoji} ${moodLabel}</span>
-              ${diaFlora ? `<span class="entry-flora">${diaFlora}</span>` : ''}
+              <strong class="entry-date">${escapeHtml(e.date)}</strong>
+              <span class="entry-mood">${moodEmoji} ${escapeHtml(moodLabel)}</span>
+              ${diaFlora ? `<span class="entry-flora">${escapeHtml(diaFlora)}</span>` : ''}
             </div>
-            <button type="button" class="edit-button" onclick="editEntry('${e.date}')">Editar</button>
+            <button type="button" class="edit-button" onclick="editEntry('${escapeHtml(e.date)}')">Editar</button>
           </div>
           <dl class="entry-grid">
-            <div><dt>Tareas</dt><dd>${e.tasks || '—'}</dd></div>
-            <div><dt>Riego</dt><dd>${waterLine}</dd></div>
-            <div><dt>Problemas</dt><dd>${e.issues || '—'}</dd></div>
-            <div><dt>Notas</dt><dd>${e.notes || '—'}</dd></div>
+            <div><dt>Tareas</dt><dd>${escapeHtml(e.tasks || '—')}</dd></div>
+            <div><dt>Riego</dt><dd>${escapeHtml(waterLine)}</dd></div>
+            <div><dt>Problemas</dt><dd>${escapeHtml(e.issues || '—')}</dd></div>
+            <div><dt>Notas</dt><dd>${escapeHtml(e.notes || '—')}</dd></div>
           </dl>`;
         container.appendChild(div);
       });
@@ -5268,7 +5399,9 @@
         console.error('❌ Error creando respaldo:', error);
       }
 
+      const previous = (selectedBitacora.entries?.[selectedStage] || []).find(e => e.date === editingDate) || {};
       const updatedEntry = {
+        id: previous.id || newEntryId(),
         date: newDate,
         mood: editSelectedMood,
         tasks,
@@ -5279,6 +5412,8 @@
         nutrients,
         ph,
         ec,
+        createdAt: previous.createdAt || new Date().toISOString(),
+        createdByUid: previous.createdByUid || (currentUser && currentUser.uid) || null,
         updatedAt: new Date().toISOString()
       };
 
@@ -5301,11 +5436,14 @@
         // Crear una copia de las entradas para manipular
         let entries = [...userBitacoras[bitacoraIndex].entries[selectedStage]];
         
-        // Remover la entrada antigua
-        entries = entries.filter(e => e.date !== editingDate);
+        // Remover la entrada antigua (por id si existe, si no por fecha)
+        entries = previous.id
+          ? entries.filter(e => e.id !== previous.id)
+          : entries.filter(e => e.date !== editingDate);
         
         // Agregar la entrada actualizada
         entries.push(updatedEntry);
+        markBitacoraDirty();
         
         // Actualizar solo esta etapa de entradas
         userBitacoras[bitacoraIndex].entries[selectedStage] = entries;
@@ -6715,17 +6853,17 @@ service cloud.firestore {
                 ${categoryLabels[problem.category] || problem.category}
               </span>
             </div>
-            <h4 style="margin: 0 0 8px 0; color: #1f2937; font-weight: 600;">${problem.title}</h4>
-            ${problem.description ? `<p style="margin: 0 0 8px 0; color: #6b7280; font-size: 0.9em;">${problem.description}</p>` : ''}
-            ${problem.solution ? `<div style="background: #f0fdf4; padding: 8px; border-radius: 6px; margin-top: 8px;"><strong>Solución:</strong> ${problem.solution}</div>` : ''}
+            <h4 style="margin: 0 0 8px 0; color: #1f2937; font-weight: 600;">${escapeHtml(problem.title)}</h4>
+            ${problem.description ? `<p style="margin: 0 0 8px 0; color: #6b7280; font-size: 0.9em;">${escapeHtml(problem.description)}</p>` : ''}
+            ${problem.solution ? `<div style="background: #f0fdf4; padding: 8px; border-radius: 6px; margin-top: 8px;"><strong>Solución:</strong> ${escapeHtml(problem.solution)}</div>` : ''}
             <div style="font-size: 0.8em; color: #9ca3af; margin-top: 8px;">
-              Creado: ${createdDate} ${createdTime}
-              ${problem.resolvedAt ? ` • Resuelto: ${new Date(problem.resolvedAt).toLocaleDateString()}` : ''}
+              Creado: ${escapeHtml(createdDate)} ${escapeHtml(createdTime)}
+              ${problem.resolvedAt ? ` • Resuelto: ${escapeHtml(new Date(problem.resolvedAt).toLocaleDateString())}` : ''}
             </div>
           </div>
           <div style="display: flex; gap: 5px; margin-left: 10px;">
-            <button type="button" class="btn btn-secondary btn-sm" onclick="editProblem('${problem.id}')">Editar</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="deleteProblem('${problem.id}')">Eliminar</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="editProblem('${escapeHtml(problem.id)}')">Editar</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="deleteProblem('${escapeHtml(problem.id)}')">Eliminar</button>
           </div>
         </div>
       `;
@@ -7504,6 +7642,33 @@ service cloud.firestore {
     async function deleteBitacora(id) {
       return await moveToBitacoraTrash(id);
     }
+
+    // Exponer globals necesarios para el módulo colaborativo
+    Object.defineProperty(window, 'currentUser', {
+      get() { return currentUser; },
+      set(v) { currentUser = v; },
+      configurable: true
+    });
+    Object.defineProperty(window, 'selectedBitacora', {
+      get() { return selectedBitacora; },
+      set(v) { selectedBitacora = v; },
+      configurable: true
+    });
+    Object.defineProperty(window, 'userBitacoras', {
+      get() { return userBitacoras; },
+      configurable: true
+    });
+    Object.defineProperty(window, 'selectedStage', {
+      get() { return selectedStage; },
+      set(v) { selectedStage = v; },
+      configurable: true
+    });
+    window.showToast = showToast;
+    window.setAppView = setAppView;
+    window.db = db;
+    window.auth = auth;
+    window.firebase = firebase;
   </script>
+  <script type="module" src="js/app/boot.js"></script>
 </body>
 </html>
