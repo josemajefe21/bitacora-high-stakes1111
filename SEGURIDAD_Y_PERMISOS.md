@@ -36,6 +36,7 @@ Hasta desplegar, producción sigue con el modelo de permisos previo; el cliente 
 | `keepsPrivileges()` | update no altera `status` ni `role` |
 | `isActiveMember(wid)` | approved + member doc `status == 'active'` |
 | `isWsAdmin(wid)` | active member + `access == 'admin'` |
+| `isWsWriter(wid)` | active member + `access` in `admin` \| `member` (**no** `observer`) |
 
 ## 4. Matriz por colección
 
@@ -62,6 +63,24 @@ Hasta desplegar, producción sigue con el modelo de permisos previo; el cliente 
 | read | owner o superadmin |
 | write | owner **y** approved |
 
+### 4.3b `users/{uid}/notifications`
+
+| Op | Condición |
+|----|-----------|
+| read / delete | **solo owner** |
+| create | approved + `read == false` (p.ej. invitaciones/recordatorios) |
+| update | owner y solo campo `read` |
+
+### 4.3c `usernames/{username}`
+
+| Op | Condición |
+|----|-----------|
+| read | approved |
+| create | approved + `uid == auth` + `username ==` id del doc |
+| update / delete | approved + dueño (`resource.data.uid == auth`) |
+
+Sin email en el documento. Reglas de formato (3–24, `[a-z0-9_]`) en cliente (`js/identity/usernames.js`).
+
 ### 4.4 `adminNotifications`
 
 - create: approved, no superadmin, kind `recovery`, campos acotados, `createdAt == request.time`
@@ -80,10 +99,20 @@ Hasta desplegar, producción sigue con el modelo de permisos previo; el cliente 
 
 | Op | Condición |
 |----|-----------|
-| read | active member o superadmin |
+| read | active member, superadmin, o el propio `memberId` (invitado pendiente) |
 | create | ws admin/superadmin + `uid == memberId` |
-| update | ws admin/superadmin **y** `auth.uid != memberId` (no auto-edit privilegios) |
+| update | ws admin/superadmin **o** invitado que solo cambia `invited→active` / `invited→disabled` **sin** alterar `access` |
 | delete | ws admin o superadmin |
+
+El invitado **no** puede auto-promoverse a admin; solo activar o declinar la membresía precreada.
+
+### 4.6b `invitations/{invitationId}`
+
+| Op | Condición |
+|----|-----------|
+| read | ws admin/superadmin o destinatario (`toUid`) |
+| create / delete | ws admin/superadmin |
+| update | admin/super **o** destinatario con invitación `pending` → `accepted`/`rejected` |
 
 ### 4.7 `settings`, `categories`
 
@@ -92,25 +121,39 @@ Hasta desplegar, producción sigue con el modelo de permisos previo; el cliente 
 | read | active member o superadmin |
 | write | ws admin o superadmin |
 
-### 4.8 `bitacoras` y `entries`
+### 4.8 `bitacoras` y `entries` (institucionales)
 
 | Recurso | read | create/update | delete |
 |---------|------|---------------|--------|
-| bitácora meta | member/super | active member | (write = member) |
-| entries | member/super | active member | **solo** ws admin/super |
+| bitácora meta | active member/super | **writer** (admin/member) | ws admin/super |
+| entries | active member/super | **writer** | ws admin/super |
 
-### 4.9 `tickets` y `events`
+`observer` puede leer; **no** escribe entradas ni metadatos.
 
-| Op | Tickets | Events |
-|----|---------|--------|
+### 4.9 `tickets` y eventos de ticket (`tickets/.../events`)
+
+| Op | Tickets | Events de ticket |
+|----|---------|------------------|
 | read | member/super | member/super |
-| create | member + `createdByUid == auth` + `workspaceId` match | member + `actorUid == auth` + `at == request.time` + `id == eventId` |
-| update | active member | **false** |
+| create | writer + `createdByUid == auth` + `workspaceId` match | writer + `actorUid == auth` + `at == request.time` + `id == eventId` |
+| update | writer | **false** |
 | delete | ws admin/super | **false** |
 
-### 4.10 `recurringTemplates`
+### 4.9b Agenda `events`, `responses`, `history`
 
-read: member/super · write: active member.
+| Recurso | read | write |
+|---------|------|-------|
+| `events/{id}` | active member/super | create/update: writer (+ `createdByUid` en create); delete: admin/super |
+| `responses/{uid}` | active member/super | writer **y** `auth.uid == responseUid` |
+| `history/{id}` | active member/super | create: writer + `actorUid`; update/delete: **false** |
+
+### 4.10 `dailyPlans`, `recurrences`, `recurringTemplates`
+
+| Recurso | read | write |
+|---------|------|-------|
+| `dailyPlans` | member/super | writer y `uid` del plan = auth (create/update/delete propio) |
+| `recurrences` | member/super | writer |
+| `recurringTemplates` | member/super | writer |
 
 ### 4.11 `migrationRuns`
 
@@ -134,10 +177,16 @@ Las rules son la **última línea**; la app no debe confiar solo en UI.
 | Rol | Capacidades típicas |
 |-----|---------------------|
 | Usuario pending | Auth sí; datos de bitácora/workspace no |
-| Usuario approved sin membresía | Bitácoras personales; no workspace |
-| Member active | Tickets, entries, recurrentes (uso), lectura settings |
-| Ws admin | + miembros, settings, categories, borrar tickets/entries, migrationRuns |
-| Superadmin | Bypass membership; users; system admins read; notifications |
+| Usuario approved sin membresía | Bitácoras personales; claim `@username`; no institución |
+| **Observer** active | Lectura de institución (tickets, agenda, bitácoras); **sin** escritura |
+| **Member** active (writer) | Tickets, entries, agenda, planes propios, recurrentes |
+| **Admin** ws | + invitaciones, miembros, settings, categories, borrar tickets/entries, migrationRuns |
+| Superadmin | Bypass membership; users; system admins read; adminNotifications |
+
+## 6b. Estado de despliegue (Agenda / identidad)
+
+Las reglas locales ya contemplan `usernames`, `notifications`, `invitations`, Agenda, `observer` y `isWsWriter`.  
+**Siguen sin desplegarse a producción sin aprobación explícita** (mismo gate que el ruleset workspace).
 
 ## 7. Amenazas mitigadas
 
@@ -172,6 +221,6 @@ Las rules son la **última línea**; la app no debe confiar solo en UI.
 
 ## 11. Referencias
 
-- `ARQUITECTURA.md`, `MODELO_DE_DATOS.md`
-- `tests/rules/workspace.rules.test.js`
+- `ARQUITECTURA.md`, `MODELO_DE_DATOS.md`, `AGENDA_E_INSTITUCIONES.md`
+- `tests/rules/workspace.rules.test.js`, `tests/rules/identity.rules.test.js`
 - Firebase console → Rules (producción) — verificar hash/fecha tras deploy

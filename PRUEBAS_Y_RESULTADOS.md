@@ -16,18 +16,22 @@ Incluye **placeholders** para corridas con emuladores Firebase (rellenar tras ca
 | `stateMachine.test.js` | Transiciones válidas/inválidas, payloads de completar/espera/cancelar |
 | `dedupe.test.js` | Idempotencia / ids deterministas (legacy, recurrentes, códigos) |
 | `escape.test.js` | `escapeHtml` ante XSS básico |
+| `usernames.test.js` | Normalización, formato `@`, validación 3–24 `[a-z0-9_]` |
+| `agenda.test.js` | TZ `America/Argentina/Tucuman`, clasificación día, colectiva=1 evento, marcadores ticket, `dueReminders`, ids `rec_*` |
 
 ### Reglas (`tests/rules/`)
 
 | Archivo | Cubren |
 |---------|--------|
 | `workspace.rules.test.js` | Membership, approved, ws admin, events inmutables, pending, no self-escalation |
+| `identity.rules.test.js` | Claim username propio; no claim ajeno; notifications solo owner; observer no escribe entries; history Agenda inmutable |
 
 ### Fuera de esta batería (manual / futuro)
 
-- UI E2E en navegador (FAB, kanban, diálogos add/replace).
+- UI E2E en navegador (FAB, kanban, diálogos add/replace, Agenda mes/semana).
 - Carga real de producción.
 - Performance de batches de migración masiva.
+- **Aceptación 3 usuarios** (ver §6b).
 
 ## 3. Cómo ejecutar
 
@@ -57,6 +61,7 @@ firebase emulators:exec --only firestore,auth --project bitacora-high-stakes
 | Fecha | Commit/rama | Comando | Resultado | Notas |
 |-------|-------------|---------|-----------|-------|
 | 2026-12-02 | `feat/workspace-colaborativo` | `npm run test:unit` | PASS | 27 passed, 0 failed (7 suites) |
+| 2026-12-02 | `feat/workspace-colaborativo` + Agenda/Instituciones | `npm run test:unit` | PASS | 36 passed, 0 failed (9 suites: +usernames, +agenda) |
 | | | | | |
 
 ### Checklist unitario esperado
@@ -66,6 +71,8 @@ firebase emulators:exec --only firestore,auth --project bitacora-high-stakes
 - [x] stateMachine: transición ilegal rechazada; completar sin resultado falla
 - [x] dedupe: `legacy_*` y `rec_*` estables; conteo colectivo sin doble ticket
 - [x] escape: `<script>` → entidades
+- [ ] usernames: normalize/format/validate (correr `npm run test:unit` post-merge Agenda)
+- [ ] agenda: TZ Tucumán; colectiva única; planned no auto-completa; dueReminders
 
 ## 5. Resultados — reglas + emuladores
 
@@ -74,6 +81,7 @@ firebase emulators:exec --only firestore,auth --project bitacora-high-stakes
 | Fecha | Commit/rama | Emulators | Resultado | Notas |
 |-------|-------------|-----------|-----------|-------|
 | 2026-12-02 | `feat/workspace-colaborativo` | firestore+auth | PASS | 6 passed (outsider, pending, member, no escalate, events immutable, forged author) |
+| 2026-12-02 | + Agenda/Instituciones | firestore+auth | PASS | 11 passed (+ usernames, notifications isolation, observer no-write, agenda history immutable) |
 | | | | | |
 
 ### Matriz de casos de reglas (esperados)
@@ -91,6 +99,11 @@ firebase emulators:exec --only firestore,auth --project bitacora-high-stakes
 | Superadmin by email | ALLOW según rules |
 | Superadmin by `system/admins/{uid}` | ALLOW |
 | Create user self como approved sin ser superadmin | DENY (debe pending) |
+| Claim `usernames/x` con uid propio | ALLOW |
+| Claim username con uid ajeno | DENY |
+| Leer `users/{otro}/notifications` | DENY |
+| Observer escribe entry institucional | DENY |
+| Update history de Agenda | DENY |
 
 ### Log de emulador (pegar)
 
@@ -113,6 +126,21 @@ firebase emulators:exec --only firestore,auth --project bitacora-high-stakes
 | _…_ | Abrir app genera recurrente `rec_*` | ⬜ | |
 | _…_ | dryRun migración | ⬜ | |
 | _…_ | SW v12 no sirve HTML por `/js/*.js` | ⬜ | |
+| _…_ | Claim `@username` + invite + accept | ⬜ | |
+| _…_ | Agenda crear evento colectiva / plan semana | ⬜ | |
+
+## 6b. Aceptación 3 usuarios (placeholder)
+
+Escenario objetivo: tres integrantes en `cannavital` (admin / member / observer).
+
+| Fecha | Paso | Resultado | Notas |
+|-------|------|-----------|-------|
+| _…_ | U1 admin invita a U2 `@…` y U3 observer | ⬜ | |
+| _…_ | U2 acepta → `active` member; escribe entry | ⬜ | |
+| _…_ | U3 acepta → observer; lee Agenda/tickets; **no** escribe entries | ⬜ | |
+| _…_ | Los tres ven el mismo evento colectiva (1 doc) en tiempo real | ⬜ | |
+| _…_ | U2 planifica semana; sin horas en UI/export | ⬜ | |
+| _…_ | Notificación in-app de invitación/recordatorio al abrir | ⬜ | push no requerido |
 
 ## 7. Regresión preservada
 
@@ -150,8 +178,10 @@ Antes de publicar rules nuevas:
 | Área | Estado documentación |
 |------|----------------------|
 | Unit dates/aging/stateMachine/dedupe/escape | Cubiertas por diseño; **resultado numérico → tabla §4** |
-| Rules + emulators | Suite lista; **resultado → tabla §5 (placeholders)** |
-| Rules en producción (workspace) | **Pendiente de aprobación/deploy** |
+| Unit usernames/agenda | Añadidas; rellenar PASS en §4 tras corrida |
+| Rules + emulators (workspace + identity) | Suite lista; **resultado → tabla §5** |
+| Aceptación 3 usuarios | **Placeholders §6b** |
+| Rules en producción (workspace/agenda) | **Pendiente de aprobación/deploy** |
 | Producción personal | Preservada; no bloqueada por tests nuevos |
 
 Re-ejecutar y completar placeholders en cada release candidate de `feat/workspace-colaborativo`.

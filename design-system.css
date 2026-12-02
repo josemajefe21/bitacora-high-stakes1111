@@ -1234,7 +1234,13 @@ body[data-app-view="alertas"] #cultivosLabel { display: none !important; }
 
 body[data-app-view="operaciones"] #opsPanel,
 body[data-app-view="equipo"] #teamPanel,
-body[data-app-view="alertas"] #alertsPanel { display: block !important; }
+body[data-app-view="alertas"] #alertsPanel,
+body[data-app-view="agenda"] #agendaPanel { display: block !important; }
+
+body[data-app-view="agenda"] #bitacoraSelector,
+body[data-app-view="agenda"] #newBitacoraForm,
+body[data-app-view="agenda"] #mainContent,
+body[data-app-view="agenda"] #cultivosLabel { display: none !important; }
 
 .auth-note { color: var(--text-muted); font-size: 13px; margin: 8px 0 0; }
 .admin-table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 14px; }

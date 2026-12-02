@@ -23,13 +23,15 @@ Esta evolución convierte Bitácora High Stakes en un **Workspace colaborativo**
 
 ## 3. Qué cambió
 
-- Capas nuevas bajo `js/` (core, workspaces, tickets, alerts, analytics, team, migrations, exports, services, app).
-- Paneles **Operaciones**, **Equipo**, **Alertas** + FAB de ticket rápido; estilos en `css/operations.css`.
-- Modelo Workspace con membresía, tickets con máquina de estados y eventos inmutables.
-- Envejecimiento (aging) por días calendario en `America/Argentina/Buenos_Aires`.
-- Migración opcional y reversible personal → workspace.
-- Plantillas recurrentes (generación al abrir la app).
-- Exportaciones técnicas independientes (sin datos económicos).
+- Capas nuevas bajo `js/` (core, workspaces, tickets, alerts, analytics, team, migrations, exports, services, app, **agenda**, **identity**, **notifications**).
+- Paneles **Operaciones**, **Equipo**, **Alertas**, **Agenda** + FAB de ticket rápido; estilos en `css/operations.css`.
+- Modelo Workspace/Institución con membresía (`admin`/`member`/`observer`), tickets con máquina de estados y eventos inmutables.
+- Identidad `@username`, invitaciones, selector de institución, bitácoras institucionales compartidas.
+- Envejecimiento (aging) y Agenda por días calendario en `America/Argentina/Tucuman`.
+- Migración opcional y reversible personal → workspace (copy / transfer).
+- Plantillas recurrentes de tickets y recurrencias de Agenda (generación al abrir la app).
+- Notificaciones in-app + evaluación de recordatorios al abrir (push no prometido).
+- Exportaciones técnicas independientes (sin datos económicos ni horas).
 - Mejoras de guardado personal: add vs replace mismo día, ids de entrada, `createdAt` preservado, dirty-flag, localStorage acotado, `escapeHtml`.
 - `sw.js` **v12**: sin fallback HTML para JS/CSS.
 - `vercel.json`: rewrite SPA que **excluye** rutas de assets (`js/`, `css/`, etc.).
@@ -50,18 +52,19 @@ Esta evolución convierte Bitácora High Stakes en un **Workspace colaborativo**
 indexPVZ.html / main.js / auth / UI legacy
         │
         ▼
-js/app/boot.js  ← puente colaborativo (BHS globals, paneles, FAB)
+js/app/boot.js  ← puente colaborativo (BHS, paneles, FAB, selector institución)
         │
-   ┌────┴────┬──────────┬───────────┬────────────┐
-   ▼         ▼          ▼           ▼            ▼
-workspaces  tickets   alerts     analytics     team/recurring
-   │         │          │           │            │
-   └────┬────┴────┬─────┴─────┬─────┴────────────┘
-        ▼         ▼           ▼
-     migrations  bitacoraRepo  exports
+   ┌────┴────┬──────────┬───────────┬────────────┬──────────┐
+   ▼         ▼          ▼           ▼            ▼          ▼
+workspaces  tickets   alerts     analytics     team      agenda
+ +invites    │          │           │         recurring    │
+   │         │          │           │            │         │
+   └────┬────┴────┬─────┴─────┬─────┴────────────┴────┬────┘
+        ▼         ▼           ▼                       ▼
+     migrations  bitacoraRepo  exports     identity + notifications
         │
         ▼
-   js/core (escape, dates, ids, clock, session, appBridge)
+   js/core (escape, dates TZ Tucumán, ids, clock, session, appBridge)
         │
         ▼
    Firebase Auth + Firestore (+ emulators opcionales)
@@ -72,7 +75,7 @@ workspaces  tickets   alerts     analytics     team/recurring
 | Módulo | Rol |
 |--------|-----|
 | `escape.js` | `escapeHtml` para historial/problemas/UI |
-| `dates.js` | Días calendario AR (`America/Argentina/Buenos_Aires`) |
+| `dates.js` | Días calendario AR (`America/Argentina/Tucuman`) |
 | `ids.js` | Ids aleatorios y deterministas (`legacy_*`, `rec_*`, códigos `CV-####`) |
 | `clock.js` | Reloj inyectable (tests / tiempo cliente) |
 | `session.js` | Tracking de escrituras y listeners |
@@ -82,23 +85,31 @@ workspaces  tickets   alerts     analytics     team/recurring
 
 | Carpeta | Responsabilidad |
 |---------|-----------------|
-| `js/workspaces` | `ensureWorkspace`, miembros, constants (`cannavital`) |
+| `js/workspaces` | `ensureWorkspace`, miembros, invitations, bitácora institucional, constants |
 | `js/tickets` | constants, stateMachine, service, ui (kanban, métricas, FAB) |
 | `js/alerts` | Aging, bandas, clasificación de alertas |
 | `js/analytics` | Estadísticas de equipo (sin horas económicas) |
-| `js/team` | Plantillas recurrentes y generación al abrir |
+| `js/team` | Plantillas recurrentes de tickets y generación al abrir |
+| `js/agenda` | Eventos, planes diarios, UI mes/semana/día, integración con tickets (marcadores virtuales) |
+| `js/identity` | Claim/lookup `@username`, colores de integrante |
+| `js/notifications` | Centro in-app + `dueReminders`; push documentado aparte |
 | `js/migrations` | Copia reversible personal → workspace |
 | `js/services/bitacoraRepo.js` | Personal (doc) vs workspace (entries subcolección) |
 | `js/exports` | Exports técnicos + backup + legado |
-| `js/app/boot.js` | Arranque colaborativo, navegación, exposición `window.BHS` |
+| `js/app/boot.js` | Arranque, selector de institución, listeners, `window.BHS` |
+
+### 5.3 Agenda vs calendario técnico
+
+La **Agenda operativa** (`workspaces/{wid}/events`) es un módulo aparte del calendario de cultivo de la bitácora técnica y de `tickets/{id}/events` (timeline de ticket). Los tickets pueden aparecer como marcadores virtuales en la Agenda sin duplicar documentos.
 
 ## 6. Flujo de arranque
 
 1. Carga HTML + scripts legacy + Firebase (`firebase-config.js`).
 2. Auth: login → documento `users/{uid}` (`pending` no opera datos sensibles de workspace).
-3. `initCollaborativeApp()` registra el bridge, cablea nav/FAB y expone API.
-4. Si hay membresía activa en `cannavital` (u otro wid): carga tickets/miembros; genera ocurrencias recurrentes pendientes.
-5. Vistas: bitácora personal (legacy) o paneles Operaciones / Equipo / Alertas.
+3. `initCollaborativeApp()` registra el bridge, cablea nav/FAB/selector de institución y expone API.
+4. `switchInstitution(wid)` / `ensureCannaVitalWorkspace()`: membresía, tickets, planes; genera recurrentes de tickets y de Agenda; evalúa recordatorios in-app.
+5. **Listeners en tiempo real:** `listenEvents` (Agenda) y, donde aplique, entries institucionales — refresco sin recargar página.
+6. Vistas: bitácora personal (legacy) o paneles Operaciones / Equipo / Alertas / **Agenda**.
 
 ## 7. Hosting y assets
 
@@ -131,8 +142,8 @@ Las reglas viven en `firestore.rules` (ver `SEGURIDAD_Y_PERMISOS.md`):
 
 ## 9. Tests
 
-- Unitarios (`node:test`) en `tests/unit/`: dates, aging, stateMachine, dedupe, escape.
-- Reglas con `@firebase/rules-unit-testing` + emuladores en `tests/rules/`.
+- Unitarios (`node:test`) en `tests/unit/`: dates, aging, stateMachine, dedupe, escape, **usernames**, **agenda**.
+- Reglas con `@firebase/rules-unit-testing` + emuladores: `workspace.rules.test.js`, **`identity.rules.test.js`**.
 - Detalle en `PRUEBAS_Y_RESULTADOS.md`.
 
 ## 10. Decisiones de diseño
@@ -140,8 +151,10 @@ Las reglas viven en `firestore.rules` (ver `SEGURIDAD_Y_PERMISOS.md`):
 1. **Evolución, no rewrite** — menor riesgo sobre bitácoras personales en producción.
 2. **Ids deterministas** en migración y recurrentes — idempotencia ante concurrencia.
 3. **Event sourcing ligero** en tickets — timeline auditable; eventos no se editan/borran por cliente.
-4. **Días calendario AR** — aging y vencimientos alineados al huso operativo, no a bloques de 24 h UTC.
-5. **Separación personal / workspace** — producción personal intacta hasta migración opcional.
+4. **Días calendario AR (Tucumán)** — aging, agenda y vencimientos alineados al huso operativo, no a bloques de 24 h UTC.
+5. **Separación personal / institución** — producción personal intacta hasta incorporación copy/transfer.
+6. **Institución = workspace** — un selector UI; misma colección Firestore.
+7. **Agenda independiente** — no reutiliza el calendario técnico de cultivo.
 
 ## 11. Referencias
 
@@ -149,5 +162,7 @@ Las reglas viven en `firestore.rules` (ver `SEGURIDAD_Y_PERMISOS.md`):
 - `SEGURIDAD_Y_PERMISOS.md` — reglas y roles
 - `PLAN_DE_MIGRACION.md` — copia reversible
 - `MANUAL_DE_USO.md` — operación diaria
+- `AGENDA_E_INSTITUCIONES.md` — mapa requisitos Agenda/Instituciones
 - `CHANGELOG.md` — historial de cambios
 - `PRUEBAS_Y_RESULTADOS.md` — batería de pruebas
+- `js/notifications/push-eval.md` — evaluación FCM (sin promesa de push)

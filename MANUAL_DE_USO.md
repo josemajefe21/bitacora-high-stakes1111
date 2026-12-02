@@ -38,17 +38,37 @@ Además:
 
 ## 4. Navegación colaborativa
 
-Paneles nuevos (botones `data-nav`):
+Paneles (botones `data-nav`):
 
 | Vista | Uso |
 |-------|-----|
-| **Operaciones** | Métricas, kanban/lista de tickets, timeline |
+| **Operaciones** | Métricas, kanban/lista de tickets, timeline; resumen Agenda del día |
 | **Equipo** | Miembros, estadísticas de equipo |
 | **Alertas** | Colas: sin responsable, vencidos, bloqueados, etc. |
+| **Agenda** | Mes / semana / día; actividades e intención de jornada |
+
+**Selector de institución:** cambia el workspace activo (p.ej. CannaVital) sin mezclar datos entre instituciones.
 
 **FAB (botón flotante):** ticket rápido sin salir del flujo.
 
 Estilos: `css/operations.css`.
+
+## 4b. Identidad `@username` e invitaciones
+
+1. **Elegí tu @username** (3–24 caracteres: letras minúsculas, números o `_`). Queda en el directorio público `usernames/` (sin email).
+2. Un **admin** invita con `@usuario` → el destinatario recibe notificación in-app y queda `invited`.
+3. El invitado **acepta** → pasa a `active` con el rol propuesto (`member`/`observer`/…). O rechaza.
+4. Sin `@username` no se puede invitar por handle (solo si ya existe el claim).
+
+## 4c. Agenda — uso diario
+
+1. Abrí la vista **Agenda**.
+2. Navegá **mes** (puntos de color), **semana** o **detalle del día**.
+3. Creá una actividad (título + fecha). Opcional: invitar integrantes → actividad **colectiva** (un solo evento, varios participantes).
+4. Respondé invitaciones de Agenda (aceptar / declinar / quizás).
+5. **Planificá la semana** (modalidad presencial/externo/remoto + notas). Podés **copiar** una semana a otra.
+6. Recordá: la Agenda **no registra horas trabajadas** ni asistencia. Sin plan no implica ausencia.
+7. Los recordatorios se evalúan **al abrir la app** (notificación interna). **Push/FCM no está prometido** (ver `js/notifications/push-eval.md`).
 
 ## 5. Tickets — ciclo de vida
 
@@ -86,7 +106,7 @@ cancelado → pendiente            (reapertura)
 
 ## 6. Aging y Alertas
 
-Zona horaria operativa: **America/Argentina/Buenos_Aires** (días de calendario, no bloques de 24 h).
+Zona horaria operativa: **America/Argentina/Tucuman** (días de calendario, no bloques de 24 h).
 
 ### Bandas de inactividad (por defecto)
 
@@ -122,7 +142,7 @@ La vista Equipo muestra agregados por miembro, por ejemplo:
 - Colaboraciones, problemas detectados/resueltos, controles  
 - Cumplimiento de fechas (`dueDate`)
 
-**Importante:** la duración cronológica **no** representa horas trabajadas ni datos económicos.
+**Importante:** la duración cronológica **no** representa horas trabajadas ni datos económicos. Tampoco la Agenda ni los planes diarios.
 
 ## 8. Recurrentes
 
@@ -132,17 +152,19 @@ La vista Equipo muestra agregados por miembro, por ejemplo:
 
 **Limitación documentada:** no hay motor en background. Si nadie abre la app, no se crean tickets ese día.
 
-## 9. Migración personal → workspace
+## 9. Incorporación personal → institucional
 
-Solo cuando un admin lo dispare (no es el flujo diario típico).
+Las bitácoras de la institución viven **solo** en el workspace (fuente única compartida).
 
 1. Exportá la bitácora personal por seguridad.
 2. Preferí `dryRun` primero.
-3. Ejecutá migración al workspace `cannavital`.
+3. Elegí modo:
+   - **copy** (default): clona al workspace; tu bitácora personal sigue.
+   - **transfer**: solo el dueño; marca la personal como transferida/archivada.
 4. Verificá entries y tickets `legacy_*`.
-5. Si falló el criterio de aceptación, usá `revertMigration` con el `runId`.
+5. Si falló el criterio, usá `revertMigration` con el `runId`.
 
-Detalle técnico: `PLAN_DE_MIGRACION.md`.
+Detalle: `PLAN_DE_MIGRACION.md`, `AGENDA_E_INSTITUCIONES.md`.
 
 ## 10. Exportaciones
 
@@ -173,8 +195,11 @@ En producción/host remoto el query **no** conecta emuladores.
 | JS/CSS rotos (MIME HTML) | Cache SW antiguo → hard refresh; debe ser `sw.js` v12 |
 | Ticket no cambia a completado | Falta resultado o ejecutores |
 | Recurrente no apareció | Abrir la app; plantilla `active`; `nextRunDate` |
-| Aging “raro” | Fecha AR; meta-edit no mueve `lastProgressAt` |
+| Aging “raro” | Fecha AR (Tucumán); meta-edit no mueve `lastProgressAt` |
 | Duplicado mismo día en personal | Elegí replace en el diálogo; no add |
+| No puedo invitar | ¿Existe el `@username`? ¿Sos admin? |
+| Observer no guarda entradas | Esperado: solo lectura |
+| No llegó “push” | Solo in-app al abrir; push no desplegado |
 
 ## 13. Buenas prácticas
 
@@ -186,6 +211,7 @@ En producción/host remoto el query **no** conecta emuladores.
 
 ## 14. Qué no incluye este manual
 
-- Facturación, costos o métricas económicas.
+- Facturación, costos, **horas trabajadas** o fichaje.
+- Push nativo garantizado (sí notificaciones dentro de la app).
 - Administración Firebase Console (salvo referencia a aprobación de users).
 - Deploy de rules (ver `SEGURIDAD_Y_PERMISOS.md` — requiere aprobación).

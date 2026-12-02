@@ -1,9 +1,9 @@
 /**
- * Calendar helpers for America/Argentina/Buenos_Aires.
+ * Calendar helpers for America/Argentina/Tucuman.
  * Days are counted by calendar date, not 24h blocks.
  */
 
-export const TZ_AR = 'America/Argentina/Buenos_Aires';
+export const TZ_AR = 'America/Argentina/Tucuman';
 
 function partsInTz(date, timeZone = TZ_AR) {
   const d = date instanceof Date ? date : new Date(date);

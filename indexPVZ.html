@@ -1515,6 +1515,9 @@
         <button type="button" class="nav-item" data-nav="equipo" onclick="setAppView('equipo')">
           <svg class="icon"><use href="#i-bar-chart-3"></use></svg><span class="nav-label">Equipo</span>
         </button>
+        <button type="button" class="nav-item" data-nav="agenda" onclick="setAppView('agenda')">
+          <svg class="icon"><use href="#i-calendar"></use></svg><span class="nav-label">Agenda</span>
+        </button>
         <button type="button" class="nav-item" data-nav="alertas" onclick="setAppView('alertas')">
           <svg class="icon"><use href="#i-bell"></use></svg><span class="nav-label">Alertas</span>
         </button>
@@ -1557,8 +1560,21 @@
             <h1>Bitácora High Stakes</h1>
             <p class="header-kicker">Registro, análisis y evolución de tu cultivo</p>
             <span id="syncIndicator" class="sync-indicator" data-state=""></span>
+            <label class="institution-select-label">Institución
+              <select id="institutionSelect" aria-label="Institución activa"></select>
+            </label>
           </div>
           <div class="header-actions">
+            <button type="button" class="icon-btn" id="userNotifButton" onclick="document.getElementById('userNotifPanel').hidden=!document.getElementById('userNotifPanel').hidden; window.BHS&&BHS.refreshNotifications()" aria-label="Notificaciones">
+              <svg class="icon"><use href="#i-bell"></use></svg>
+              <span id="userNotifBadge" class="notice-badge" hidden>0</span>
+            </button>
+            <div id="userNotifPanel" class="notice-panel" hidden>
+              <div class="notice-panel-head"><strong>Notificaciones</strong>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="window.BHS&&BHS.refreshNotifications()">Actualizar</button>
+              </div>
+              <div id="userNotificationsList"></div>
+            </div>
             <div class="notice-wrap" id="noticeWrap" hidden style="display:none">
               <button type="button" class="icon-btn" id="noticeButton" onclick="toggleNotices()" aria-label="Notificaciones" aria-expanded="false" aria-controls="noticePanel">
                 <svg class="icon"><use href="#i-bell"></use></svg>
@@ -2119,6 +2135,33 @@
       <div id="alertsPanelBody"></div>
     </section>
 
+    <section id="agendaPanel" class="ops-shell panel-card" aria-label="Agenda de equipo">
+      <div class="ops-toolbar">
+        <div>
+          <h2>Agenda de equipo</h2>
+          <p class="panel-lead">Planificación y coordinación — independiente del calendario técnico de bitácoras. Zona: America/Argentina/Tucuman</p>
+        </div>
+        <div class="ops-filters">
+          <select id="agendaMode" onchange="window.BHS && BHS.refreshAgenda()">
+            <option value="month">Mensual</option>
+            <option value="week">Semanal</option>
+            <option value="day">Diaria</option>
+            <option value="mine">Mi agenda</option>
+            <option value="team">Todo el equipo</option>
+            <option value="history">Historial realizadas</option>
+            <option value="upcoming">Próximas conjuntas</option>
+          </select>
+          <label><input type="checkbox" id="agendaOnlyMine" onchange="window.BHS && BHS.refreshAgenda()"> Solo mías</label>
+          <button type="button" class="btn btn-primary btn-sm" onclick="window.BHS && BHS.openAgendaForm()">+ Actividad</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="window.BHS && BHS.planMyWeek()">Planificar mi semana</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="window.BHS && BHS.copyLastWeek()">Copiar semana anterior</button>
+        </div>
+      </div>
+      <div id="agendaPanelBody"></div>
+    </section>
+
+    <div id="opsAgendaToday" class="ops-shell" style="display:none"></div>
+
     <nav class="mobile-tabbar" aria-label="Navegación móvil">
       <button type="button" class="tab-item is-active" data-nav="inicio" onclick="setAppView('inicio')">
         <svg class="icon"><use href="#i-house"></use></svg>Inicio
@@ -2141,6 +2184,9 @@
   <button type="button" id="quickTicketFab" class="quick-ticket-fab" aria-label="Registrar actividad">+ Actividad</button>
   <div class="modal" id="quickTicketModal" hidden>
     <div class="modal-content" id="quickTicketModalBody"></div>
+  </div>
+  <div class="modal" id="agendaEventModal" hidden>
+    <div class="modal-content" id="agendaEventModalBody"></div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
@@ -2579,19 +2625,20 @@
     }
 
     function setAppView(view) {
-      const allowed = ['inicio', 'bitacora', 'cultivos', 'calendario', 'estadisticas', 'recursos', 'configuracion', 'administracion', 'operaciones', 'equipo', 'alertas'];
+      const allowed = ['inicio', 'bitacora', 'cultivos', 'calendario', 'estadisticas', 'recursos', 'configuracion', 'administracion', 'operaciones', 'equipo', 'alertas', 'agenda'];
       if (!allowed.includes(view) || (view === 'administracion' && !isSuperAdmin)) view = 'inicio';
       if (view === 'administracion') {
         loadAdminRequests();
         refreshAdminNotices();
         loadAdminAccounts();
       }
-      if ((view === 'operaciones' || view === 'equipo' || view === 'alertas') && window.BHS) {
+      if ((view === 'operaciones' || view === 'equipo' || view === 'alertas' || view === 'agenda') && window.BHS) {
         window.BHS.ensureCannaVitalWorkspace()
           .then(() => {
             if (view === 'operaciones') window.BHS.refreshOperations();
             if (view === 'equipo') window.BHS.refreshTeam();
             if (view === 'alertas') window.BHS.refreshAlerts();
+            if (view === 'agenda') window.BHS.refreshAgenda();
           })
           .catch((err) => showToast(err.message || 'No se pudo abrir el workspace'));
       }

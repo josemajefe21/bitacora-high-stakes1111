@@ -1,38 +1,75 @@
 /**
- * Collaborative workspace boot — loaded as ES module alongside the legacy inline script.
+ * Collaborative workspace + agenda boot — ES module alongside legacy inline script.
  */
 import { registerBridge, showToast, setSyncStatus } from '../core/appBridge.js';
 import { escapeHtml } from '../core/escape.js';
-import { endSession, trackListener } from '../core/session.js';
-import { ensureWorkspace, listMembers, addMember, getMembership } from '../workspaces/service.js';
+import { endSession, releaseListeners } from '../core/session.js';
+import { calendarDate } from '../core/dates.js';
+import { ensureWorkspace, listMembers, getMembership } from '../workspaces/service.js';
 import { WORKSPACE_ID_CANNAVITAL } from '../workspaces/constants.js';
-import { createTicket, listTickets, listTicketEvents, transitionTicket } from '../tickets/service.js';
+import { inviteByUsername, respondInvitation, unlinkMember } from '../workspaces/invitations.js';
+import { listInstitutionalBitacoras, incorporatePersonalBitacora } from '../workspaces/institutionalBitacora.js';
+import { claimUsername, lookupUsername, updateProfile, MEMBER_COLORS } from '../identity/usernames.js';
+import { createTicket, listTickets } from '../tickets/service.js';
 import {
   renderOpsMetrics,
   renderTicketCard,
   renderKanban,
   renderAlertsCenter,
   renderQuickTicketForm,
-  filterSortTickets,
-  renderTimeline
+  filterSortTickets
 } from '../tickets/ui.js';
 import { computeTeamStats, dueDateCompliance } from '../analytics/teamStats.js';
 import { generateDueOccurrences, listTemplates } from '../team/recurring.js';
-import { migrateBitacoraToWorkspace } from '../migrations/personalToWorkspace.js';
 import {
-  exportTechnicalBitacora,
   exportTickets,
   exportTeamStats,
   exportWorkspaceBackup,
-  exportLegacyBitacoraJson
+  exportLegacyBitacoraJson,
+  exportTechnicalBitacora
 } from '../exports/workspaceExport.js';
+import {
+  createAgendaEvent,
+  listEvents,
+  listenEvents,
+  respondToEvent,
+  completeEvent,
+  rescheduleEvent,
+  generateRecurringOccurrences
+} from '../agenda/events.js';
+import { listPlansInRange, upsertDailyPlan, planWholeWeek, copyWeekPlan, getDayOverview } from '../agenda/dailyPlans.js';
+import {
+  renderMonthGrid,
+  renderWeekStrip,
+  renderDayDetail,
+  renderAgendaForm,
+  renderPlanningStats,
+  weekStartSunday,
+  renderEventChip
+} from '../agenda/ui.js';
+import { ticketCalendarMarkers, eventFromTicket, ticketFromEvent } from '../agenda/integration.js';
+import {
+  listNotifications,
+  markNotificationRead,
+  markAllNotificationsRead,
+  dueReminders,
+  createNotification
+} from '../notifications/service.js';
 
 const state = {
   workspace: null,
+  workspaceId: WORKSPACE_ID_CANNAVITAL,
   members: [],
   tickets: [],
+  events: [],
+  plans: [],
+  notifications: [],
   agingSettings: null,
-  membership: null
+  membership: null,
+  agendaView: 'month',
+  agendaDate: calendarDate(),
+  agendaWeekStart: weekStartSunday(),
+  eventsUnsub: null
 };
 
 function membersByUid() {
@@ -41,17 +78,9 @@ function membersByUid() {
   return map;
 }
 
-function db() {
-  return window.db;
-}
-
-function firebaseNs() {
-  return window.firebase;
-}
-
-function currentUser() {
-  return window.currentUser || window.auth?.currentUser || null;
-}
+function db() { return window.db; }
+function firebaseNs() { return window.firebase; }
+function currentUser() { return window.currentUser || window.auth?.currentUser || null; }
 
 export async function initCollaborativeApp() {
   registerBridge({
@@ -77,10 +106,11 @@ export async function initCollaborativeApp() {
   wireNavigation();
   wireFab();
   exposeGlobals();
+  updateInstitutionSelector();
 }
 
 function wireNavigation() {
-  document.querySelectorAll('[data-nav="operaciones"], [data-nav="equipo"], [data-nav="alertas"]').forEach((btn) => {
+  document.querySelectorAll('[data-nav="operaciones"], [data-nav="equipo"], [data-nav="alertas"], [data-nav="agenda"]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const view = btn.getAttribute('data-nav');
       if (typeof window.setAppView === 'function') window.setAppView(view);
@@ -90,27 +120,56 @@ function wireNavigation() {
 }
 
 function wireFab() {
-  const fab = document.getElementById('quickTicketFab');
-  if (fab) {
-    fab.addEventListener('click', () => openQuickTicketModal());
-  }
+  document.getElementById('quickTicketFab')?.addEventListener('click', () => openQuickTicketModal());
 }
 
 function exposeGlobals() {
   window.BHS = {
     ensureCannaVitalWorkspace,
+    switchInstitution,
     refreshOperations,
     refreshTeam,
     refreshAlerts,
+    refreshAgenda,
+    refreshNotifications,
     openQuickTicketModal,
+    openAgendaForm,
     migrateSelectedBitacora,
+    inviteMember,
+    acceptInvite,
+    rejectInvite,
+    setUsername,
     exportOpsTickets,
     exportTeam,
     exportWsBackup,
     exportTechnical,
     onSecureLogout,
+    planMyWeek,
+    copyLastWeek,
     state
   };
+}
+
+function updateInstitutionSelector() {
+  const sel = document.getElementById('institutionSelect');
+  if (!sel) return;
+  sel.innerHTML = `<option value="${WORKSPACE_ID_CANNAVITAL}">CannaVital</option>`;
+  sel.value = state.workspaceId;
+  sel.onchange = () => switchInstitution(sel.value);
+}
+
+export async function switchInstitution(workspaceId) {
+  if (state.eventsUnsub) {
+    try { state.eventsUnsub(); } catch (_) { /* */ }
+    state.eventsUnsub = null;
+  }
+  releaseListeners();
+  state.workspaceId = workspaceId || WORKSPACE_ID_CANNAVITAL;
+  state.workspace = null;
+  state.events = [];
+  state.tickets = [];
+  await ensureCannaVitalWorkspace();
+  showToast(`Institución activa: ${state.workspaceId}`);
 }
 
 export async function ensureCannaVitalWorkspace() {
@@ -119,23 +178,49 @@ export async function ensureCannaVitalWorkspace() {
   setSyncStatus('pending');
   try {
     state.workspace = await ensureWorkspace(db(), firebaseNs(), {
-      workspaceId: WORKSPACE_ID_CANNAVITAL,
-      name: 'CannaVital',
+      workspaceId: state.workspaceId,
+      name: state.workspaceId === WORKSPACE_ID_CANNAVITAL ? 'CannaVital' : state.workspaceId,
       actor: user
     });
-    state.membership = await getMembership(db(), WORKSPACE_ID_CANNAVITAL, user.uid);
-    state.members = await listMembers(db(), WORKSPACE_ID_CANNAVITAL);
-    const agingSnap = await db().collection('workspaces').doc(WORKSPACE_ID_CANNAVITAL)
+    state.membership = await getMembership(db(), state.workspaceId, user.uid);
+    state.members = await listMembers(db(), state.workspaceId);
+    // Assign stable colors if missing
+    state.members = state.members.map((m, i) => ({
+      ...m,
+      color: m.color || MEMBER_COLORS[i % MEMBER_COLORS.length]
+    }));
+    const agingSnap = await db().collection('workspaces').doc(state.workspaceId)
       .collection('settings').doc('aging').get();
     state.agingSettings = agingSnap.exists ? agingSnap.data() : null;
-    state.tickets = await listTickets(db(), WORKSPACE_ID_CANNAVITAL);
+    state.tickets = await listTickets(db(), state.workspaceId);
+    state.events = await listEvents(db(), state.workspaceId);
+    state.eventsUnsub = listenEvents(db(), state.workspaceId, (list) => {
+      state.events = list;
+      if (document.body.dataset.appView === 'agenda') refreshAgenda();
+    });
     try {
-      const templates = await listTemplates(db(), WORKSPACE_ID_CANNAVITAL);
-      await generateDueOccurrences(db(), firebaseNs(), WORKSPACE_ID_CANNAVITAL, templates, user);
+      const templates = await listTemplates(db(), state.workspaceId);
+      await generateDueOccurrences(db(), firebaseNs(), state.workspaceId, templates, user);
+      const recSnap = await db().collection('workspaces').doc(state.workspaceId).collection('recurrences').get();
+      for (const doc of recSnap.docs) {
+        await generateRecurringOccurrences(db(), firebaseNs(), state.workspaceId, { id: doc.id, ...doc.data() }, user);
+      }
     } catch (err) {
       console.warn('Recurrentes:', err);
     }
+    await refreshNotifications();
+    const reminders = dueReminders(state.events);
+    for (const r of reminders.slice(0, 5)) {
+      await createNotification(db(), firebaseNs(), user.uid, {
+        type: 'reminder',
+        title: `Recordatorio: ${r.title}`,
+        body: `Actividad próxima (${r.reminder})`,
+        workspaceId: state.workspaceId,
+        eventId: r.eventId
+      });
+    }
     setSyncStatus('synced');
+    updateInstitutionSelector();
     return state.workspace;
   } catch (err) {
     setSyncStatus('error');
@@ -149,6 +234,7 @@ async function refreshView(view) {
     if (view === 'operaciones') refreshOperations();
     if (view === 'equipo') refreshTeam();
     if (view === 'alertas') refreshAlerts();
+    if (view === 'agenda') refreshAgenda();
   } catch (err) {
     showToast(err.message || 'No se pudo cargar el workspace');
   }
@@ -158,11 +244,25 @@ export function refreshOperations() {
   const metrics = document.getElementById('opsMetrics');
   const list = document.getElementById('opsTicketList');
   const kanban = document.getElementById('opsKanban');
+  const todayBox = document.getElementById('opsAgendaToday');
   if (!metrics || !list) return;
   const filtered = filterSortTickets(state.tickets, readOpsFilters());
   metrics.innerHTML = renderOpsMetrics(state.tickets);
   list.innerHTML = filtered.map((t) => renderTicketCard(t, membersByUid(), state.agingSettings)).join('') || '<p class="panel-lead">Sin tickets</p>';
   if (kanban) kanban.innerHTML = renderKanban(filtered, membersByUid(), state.agingSettings);
+  if (todayBox) {
+    const today = calendarDate();
+    const tomorrow = state.events.filter((e) => e.scheduledDate > today).sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate)).slice(0, 5);
+    const todayEvents = state.events.filter((e) => e.scheduledDate === today);
+    const pendingConfirm = state.events.filter((e) => (e.invitedUids || []).some((u) => !(e.confirmedUids || []).includes(u)) && e.status === 'planificado');
+    todayBox.innerHTML = `
+      <h3>Agenda en operaciones</h3>
+      ${renderPlanningStats(state.events, state.members)}
+      <h4>Hoy</h4>${todayEvents.map((e) => renderEventChip(e, membersByUid())).join('') || '<p class="panel-lead">Sin actividades</p>'}
+      <h4>Próximas</h4>${tomorrow.map((e) => renderEventChip(e, membersByUid())).join('') || '<p class="panel-lead">—</p>'}
+      <h4>Pendientes de confirmar</h4><p>${pendingConfirm.length}</p>
+    `;
+  }
 }
 
 function readOpsFilters() {
@@ -189,17 +289,23 @@ export function refreshTeam() {
       <div class="ops-metric"><strong>${compliance.rate == null ? '—' : Math.round(compliance.rate * 100) + '%'}</strong><span>Cumplimiento de fechas</span></div>
     </div>
     <p class="panel-lead">* Duración cronológica, no horas trabajadas. ${escapeHtml(stats.disclaimer)}</p>
-    <div class="team-grid">${stats.individuals.map((p) => `
-      <article class="panel-card">
-        <h3>${escapeHtml(p.displayName)}</h3>
+    <div class="form-actions" style="margin:1rem 0">
+      <input id="inviteUsernameInput" placeholder="@usuario" />
+      <button type="button" class="btn btn-secondary" onclick="window.BHS.inviteMember()">Invitar</button>
+      <input id="claimUsernameInput" placeholder="Elegir mi @usuario" />
+      <button type="button" class="btn btn-ghost" onclick="window.BHS.setUsername()">Guardar usuario</button>
+    </div>
+    <div class="team-grid">${stats.individuals.map((p) => {
+      const m = state.members.find((x) => x.uid === p.uid) || {};
+      return `<article class="panel-card">
+        <h3><span class="agenda-dot" style="background:${escapeHtml(m.color || '#647067')}"></span> ${escapeHtml(p.displayName)}</h3>
+        <p>${escapeHtml(m.username || '')}</p>
         <p>Creados: ${p.created} · Ejecutados: ${p.executed} · Completados: ${p.completed}</p>
         <p>Asignados: ${p.assigned} · Colaboraciones: ${p.collaborations}</p>
-        <p>Pendientes: ${p.pendingAssigned} · Problemas resueltos: ${p.problemsResolved}</p>
+        <p>Pendientes: ${p.pendingAssigned}</p>
         <p>Mediana resolución: ${p.medianResolutionDays ?? '—'} días</p>
-        <p style="color:var(--text-muted);font-size:0.85rem">Afinidad (proporciones, no causal): ${
-          p.affinity.slice(0, 3).map((a) => `${a.categoryId} ${Math.round(a.share * 100)}%`).join(', ') || '—'
-        }</p>
-      </article>`).join('')}</div>
+      </article>`;
+    }).join('')}</div>
   `;
 }
 
@@ -207,6 +313,120 @@ export function refreshAlerts() {
   const root = document.getElementById('alertsPanelBody');
   if (!root) return;
   root.innerHTML = renderAlertsCenter(state.tickets, membersByUid(), state.agingSettings);
+}
+
+export async function refreshAgenda() {
+  const root = document.getElementById('agendaPanelBody');
+  if (!root) return;
+  if (!state.workspace) await ensureCannaVitalWorkspace();
+  const mode = document.getElementById('agendaMode')?.value || state.agendaView;
+  state.agendaView = mode;
+  const uid = currentUser()?.uid;
+  const onlyMine = document.getElementById('agendaOnlyMine')?.checked;
+  const markers = ticketCalendarMarkers(state.tickets);
+  const combined = [...state.events, ...markers];
+
+  let body = '';
+  if (mode === 'month') {
+    const d = new Date(state.agendaDate + 'T12:00:00');
+    body = renderMonthGrid(d.getFullYear(), d.getMonth(), combined, membersByUid(), state.agendaDate);
+  } else if (mode === 'week' || mode === 'team') {
+    body = renderWeekStrip(state.agendaWeekStart, combined, membersByUid(), mode === 'mine' || onlyMine ? uid : null);
+  } else if (mode === 'mine') {
+    body = renderWeekStrip(state.agendaWeekStart, combined, membersByUid(), uid);
+  } else if (mode === 'day') {
+    const from = state.agendaDate;
+    state.plans = await listPlansInRange(db(), state.workspaceId, from, from);
+    const overview = await getDayOverview(db(), state.workspaceId, from, {
+      events: state.events,
+      tickets: state.tickets,
+      plans: state.plans,
+      members: state.members
+    });
+    body = renderDayDetail(overview, membersByUid());
+  } else if (mode === 'history') {
+    const done = state.events.filter((e) => e.status === 'realizado').slice(-30).reverse();
+    body = done.map((e) => renderEventChip(e, membersByUid())).join('') || '<p class="panel-lead">Sin historial</p>';
+  } else if (mode === 'upcoming') {
+    const today = calendarDate();
+    const upcoming = state.events
+      .filter((e) => e.kind === 'colectiva' && e.scheduledDate >= today && e.status !== 'cancelado')
+      .slice(0, 20);
+    body = upcoming.map((e) => renderEventChip(e, membersByUid())).join('') || '<p class="panel-lead">Sin próximas conjuntas</p>';
+  }
+
+  root.innerHTML = body;
+  root.querySelectorAll('[data-date]').forEach((el) => {
+    el.addEventListener('click', () => {
+      state.agendaDate = el.getAttribute('data-date');
+      const modeEl = document.getElementById('agendaMode');
+      if (modeEl) modeEl.value = 'day';
+      refreshAgenda();
+    });
+  });
+}
+
+export async function refreshNotifications() {
+  const user = currentUser();
+  if (!user) return;
+  state.notifications = await listNotifications(db(), user.uid);
+  const list = document.getElementById('userNotificationsList');
+  const badge = document.getElementById('userNotifBadge');
+  const unread = state.notifications.filter((n) => !n.read).length;
+  if (badge) {
+    badge.hidden = unread === 0;
+    badge.textContent = String(unread);
+  }
+  if (list) {
+    list.innerHTML = state.notifications.slice(0, 30).map((n) => `
+      <button type="button" class="notice-item" data-nid="${escapeHtml(n.id)}">
+        <strong>${escapeHtml(n.title)}</strong>
+        <span>${escapeHtml(n.body || '')}</span>
+      </button>
+    `).join('') || '<p class="panel-lead">Sin notificaciones</p>';
+    list.querySelectorAll('[data-nid]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await markNotificationRead(db(), user.uid, btn.getAttribute('data-nid'));
+        await refreshNotifications();
+      });
+    });
+  }
+}
+
+export function openAgendaForm() {
+  const modal = document.getElementById('agendaEventModal');
+  const body = document.getElementById('agendaEventModalBody');
+  if (!modal || !body) return;
+  body.innerHTML = renderAgendaForm(state.members);
+  modal.hidden = false;
+  document.getElementById('agendaFormCancel').onclick = () => { modal.hidden = true; };
+  document.getElementById('agendaEventForm').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(ev.target);
+    const invited = fd.getAll('invitedUids');
+    const reminders = fd.getAll('reminders');
+    try {
+      if (!state.workspace) await ensureCannaVitalWorkspace();
+      await createAgendaEvent(db(), firebaseNs(), state.workspaceId, {
+        title: String(fd.get('title') || ''),
+        description: String(fd.get('description') || ''),
+        categoryId: String(fd.get('categoryId') || 'general'),
+        workMode: String(fd.get('workMode') || 'presencial'),
+        scheduledDate: String(fd.get('scheduledDate') || ''),
+        scheduledTime: String(fd.get('scheduledTime') || '') || null,
+        location: String(fd.get('location') || '') || null,
+        invitedUids: invited,
+        reminders,
+        kind: invited.length ? 'colectiva' : 'individual'
+      }, currentUser());
+      state.events = await listEvents(db(), state.workspaceId);
+      modal.hidden = true;
+      showToast('Actividad guardada');
+      refreshAgenda();
+    } catch (err) {
+      showToast(err.message || 'No se pudo guardar');
+    }
+  };
 }
 
 export function openQuickTicketModal() {
@@ -227,7 +447,7 @@ export function openQuickTicketModal() {
     try {
       if (!state.workspace) await ensureCannaVitalWorkspace();
       setSyncStatus('pending');
-      await createTicket(db(), firebaseNs(), WORKSPACE_ID_CANNAVITAL, {
+      await createTicket(db(), firebaseNs(), state.workspaceId, {
         title: String(fd.get('title') || ''),
         description: String(fd.get('description') || ''),
         type: already ? 'actividad_realizada' : String(fd.get('type') || 'tarea'),
@@ -238,7 +458,7 @@ export function openQuickTicketModal() {
         executionDate: already ? String(fd.get('executionDate') || '') || null : null,
         executorUids: already ? [currentUser().uid] : []
       }, currentUser());
-      state.tickets = await listTickets(db(), WORKSPACE_ID_CANNAVITAL);
+      state.tickets = await listTickets(db(), state.workspaceId);
       setSyncStatus('synced');
       modal.hidden = true;
       showToast('Ticket guardado');
@@ -250,26 +470,74 @@ export function openQuickTicketModal() {
   };
 }
 
-export async function migrateSelectedBitacora({ dryRun = false } = {}) {
+export async function migrateSelectedBitacora({ dryRun = false, mode = 'copy' } = {}) {
   const bitacora = window.selectedBitacora;
   if (!bitacora) throw new Error('Seleccioná una bitácora');
   if (!state.workspace) await ensureCannaVitalWorkspace();
-  return migrateBitacoraToWorkspace(db(), firebaseNs(), {
-    workspaceId: WORKSPACE_ID_CANNAVITAL,
+  return incorporatePersonalBitacora(db(), firebaseNs(), {
+    workspaceId: state.workspaceId,
     personalBitacora: bitacora,
     actor: currentUser(),
+    mode,
     dryRun
   });
 }
 
-export async function exportOpsTickets() {
-  exportTickets(state.tickets);
+export async function inviteMember() {
+  const raw = document.getElementById('inviteUsernameInput')?.value;
+  if (!raw) return showToast('Ingresá un @usuario');
+  try {
+    if (!state.workspace) await ensureCannaVitalWorkspace();
+    const res = await inviteByUsername(db(), firebaseNs(), state.workspaceId, raw, currentUser());
+    showToast(`Invitación enviada a ${res.toUsername}`);
+  } catch (err) {
+    showToast(err.message || 'No se pudo invitar');
+  }
 }
 
-export function exportTeam() {
-  exportTeamStats(computeTeamStats(state.tickets, state.members));
+export async function setUsername() {
+  const raw = document.getElementById('claimUsernameInput')?.value;
+  if (!raw) return showToast('Ingresá un nombre de usuario');
+  try {
+    const name = await claimUsername(db(), firebaseNs(), currentUser().uid, raw);
+    const color = MEMBER_COLORS[Math.floor(Math.random() * MEMBER_COLORS.length)];
+    await updateProfile(db(), firebaseNs(), currentUser().uid, { color });
+    showToast(`Usuario guardado: ${name}`);
+  } catch (err) {
+    showToast(err.message || 'No se pudo guardar');
+  }
 }
 
+export async function acceptInvite(workspaceId, invitationId) {
+  await respondInvitation(db(), firebaseNs(), workspaceId, invitationId, currentUser().uid, true);
+  showToast('Invitación aceptada');
+  await switchInstitution(workspaceId);
+}
+
+export async function rejectInvite(workspaceId, invitationId) {
+  await respondInvitation(db(), firebaseNs(), workspaceId, invitationId, currentUser().uid, false);
+  showToast('Invitación rechazada');
+}
+
+export async function planMyWeek() {
+  const uid = currentUser().uid;
+  await planWholeWeek(db(), firebaseNs(), state.workspaceId, uid, state.agendaWeekStart, {
+    plannedWork: true,
+    workMode: 'presencial',
+    activities: ['Trabajo operativo']
+  });
+  showToast('Semana planificada (intención, no fichaje)');
+}
+
+export async function copyLastWeek() {
+  const uid = currentUser().uid;
+  const prev = weekStartSunday(new Date(Date.parse(state.agendaWeekStart + 'T12:00:00') - 7 * 86400000));
+  await copyWeekPlan(db(), firebaseNs(), state.workspaceId, uid, prev, state.agendaWeekStart);
+  showToast('Planificación copiada');
+}
+
+export async function exportOpsTickets() { exportTickets(state.tickets); }
+export function exportTeam() { exportTeamStats(computeTeamStats(state.tickets, state.members)); }
 export async function exportWsBackup() {
   exportWorkspaceBackup({
     workspace: state.workspace,
@@ -277,10 +545,9 @@ export async function exportWsBackup() {
     tickets: state.tickets,
     categories: [],
     settings: { aging: state.agingSettings },
-    bitacoras: []
+    bitacoras: await listInstitutionalBitacoras(db(), state.workspaceId)
   });
 }
-
 export function exportTechnical() {
   const b = window.selectedBitacora;
   if (!b) return showToast('Seleccioná una bitácora');
@@ -289,10 +556,12 @@ export function exportTechnical() {
 }
 
 export async function onSecureLogout() {
+  if (state.eventsUnsub) {
+    try { state.eventsUnsub(); } catch (_) { /* */ }
+  }
   await endSession({ db: db(), uid: currentUser()?.uid });
 }
 
-// Auto-init when DOM ready
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => initCollaborativeApp());
 } else {

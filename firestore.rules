@@ -44,26 +44,42 @@ service cloud.firestore {
       return /databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid);
     }
 
+    function memberData(workspaceId) {
+      return get(memberPath(workspaceId)).data;
+    }
+
     function isActiveMember(workspaceId) {
       return isApproved()
         && exists(memberPath(workspaceId))
-        && get(memberPath(workspaceId)).data.status == 'active';
+        && memberData(workspaceId).status == 'active';
     }
 
     function isWsAdmin(workspaceId) {
       return isActiveMember(workspaceId)
-        && get(memberPath(workspaceId)).data.access == 'admin';
+        && memberData(workspaceId).access == 'admin';
     }
 
-    function unchanged(field) {
-      return !(field in request.resource.data)
-        || (field in resource.data && request.resource.data[field] == resource.data[field])
-        || (!(field in resource.data) && !(field in request.resource.data));
+    function isWsWriter(workspaceId) {
+      return isActiveMember(workspaceId)
+        && memberData(workspaceId).access in ['admin', 'member'];
     }
 
     match /system/admins/{uid} {
       allow read: if isSuperAdmin();
       allow write: if false;
+    }
+
+    // Public username directory — no emails stored here
+    match /usernames/{username} {
+      allow read: if isApproved();
+      allow create: if isApproved()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.username == username;
+      allow update: if isApproved()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if isApproved()
+        && resource.data.uid == request.auth.uid;
     }
 
     match /users/{userId} {
@@ -92,6 +108,15 @@ service cloud.firestore {
         allow read: if isOwner(userId) || isSuperAdmin();
         allow write: if isOwner(userId) && isApproved();
       }
+
+      match /notifications/{noteId} {
+        allow read: if isOwner(userId);
+        allow create: if isApproved()
+          && request.resource.data.read == false;
+        allow update: if isOwner(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+        allow delete: if isOwner(userId);
+      }
     }
 
     match /adminNotifications/{noteId} {
@@ -119,11 +144,32 @@ service cloud.firestore {
       allow update, delete: if isWsAdmin(workspaceId) || isSuperAdmin();
 
       match /members/{memberId} {
-        allow read: if isActiveMember(workspaceId) || isSuperAdmin();
+        allow read: if isActiveMember(workspaceId) || isSuperAdmin()
+          || (signedIn() && request.auth.uid == memberId);
         allow create: if (isWsAdmin(workspaceId) || isSuperAdmin())
           && request.resource.data.uid == memberId;
+        // Admin manage; invitee may activate invited→active or decline→disabled without changing access
+        allow update: if isWsAdmin(workspaceId) || isSuperAdmin()
+          || (signedIn()
+              && request.auth.uid == memberId
+              && request.resource.data.access == resource.data.access
+              && (
+                (resource.data.status == 'invited' && request.resource.data.status == 'active')
+                || (resource.data.status == 'invited' && request.resource.data.status == 'disabled')
+                || (isActiveMember(workspaceId) && request.resource.data.status == resource.data.status)
+              ));
+        allow delete: if isWsAdmin(workspaceId) || isSuperAdmin();
+      }
+
+      match /invitations/{invitationId} {
+        allow read: if isWsAdmin(workspaceId) || isSuperAdmin()
+          || (signedIn() && resource.data.toUid == request.auth.uid);
+        allow create: if isWsAdmin(workspaceId) || isSuperAdmin();
         allow update: if (isWsAdmin(workspaceId) || isSuperAdmin())
-          && request.auth.uid != memberId;
+          || (signedIn()
+              && resource.data.toUid == request.auth.uid
+              && resource.data.status == 'pending'
+              && request.resource.data.status in ['accepted', 'rejected']);
         allow delete: if isWsAdmin(workspaceId) || isSuperAdmin();
       }
 
@@ -139,27 +185,27 @@ service cloud.firestore {
 
       match /bitacoras/{bitacoraId} {
         allow read: if isActiveMember(workspaceId) || isSuperAdmin();
-        allow write: if isActiveMember(workspaceId);
+        allow create, update: if isWsWriter(workspaceId);
+        allow delete: if isWsAdmin(workspaceId) || isSuperAdmin();
 
         match /entries/{entryId} {
           allow read: if isActiveMember(workspaceId) || isSuperAdmin();
-          allow create: if isActiveMember(workspaceId);
-          allow update: if isActiveMember(workspaceId);
+          allow create, update: if isWsWriter(workspaceId);
           allow delete: if isWsAdmin(workspaceId) || isSuperAdmin();
         }
       }
 
       match /tickets/{ticketId} {
         allow read: if isActiveMember(workspaceId) || isSuperAdmin();
-        allow create: if isActiveMember(workspaceId)
+        allow create: if isWsWriter(workspaceId)
           && request.resource.data.createdByUid == request.auth.uid
           && request.resource.data.workspaceId == workspaceId;
-        allow update: if isActiveMember(workspaceId);
+        allow update: if isWsWriter(workspaceId);
         allow delete: if isWsAdmin(workspaceId) || isSuperAdmin();
 
         match /events/{eventId} {
           allow read: if isActiveMember(workspaceId) || isSuperAdmin();
-          allow create: if isActiveMember(workspaceId)
+          allow create: if isWsWriter(workspaceId)
             && request.resource.data.actorUid == request.auth.uid
             && request.resource.data.at == request.time
             && request.resource.data.id == eventId;
@@ -167,9 +213,43 @@ service cloud.firestore {
         }
       }
 
+      match /events/{eventId} {
+        allow read: if isActiveMember(workspaceId) || isSuperAdmin();
+        allow create: if isWsWriter(workspaceId)
+          && request.resource.data.createdByUid == request.auth.uid;
+        allow update: if isWsWriter(workspaceId);
+        allow delete: if isWsAdmin(workspaceId) || isSuperAdmin();
+
+        match /responses/{responseUid} {
+          allow read: if isActiveMember(workspaceId) || isSuperAdmin();
+          allow write: if isWsWriter(workspaceId)
+            && request.auth.uid == responseUid;
+        }
+
+        match /history/{historyId} {
+          allow read: if isActiveMember(workspaceId) || isSuperAdmin();
+          allow create: if isWsWriter(workspaceId)
+            && request.resource.data.actorUid == request.auth.uid;
+          allow update, delete: if false;
+        }
+      }
+
+      match /dailyPlans/{planId} {
+        allow read: if isActiveMember(workspaceId) || isSuperAdmin();
+        allow create, update: if isWsWriter(workspaceId)
+          && request.resource.data.uid == request.auth.uid;
+        allow delete: if isWsWriter(workspaceId)
+          && resource.data.uid == request.auth.uid;
+      }
+
+      match /recurrences/{recurrenceId} {
+        allow read: if isActiveMember(workspaceId) || isSuperAdmin();
+        allow write: if isWsWriter(workspaceId);
+      }
+
       match /recurringTemplates/{templateId} {
         allow read: if isActiveMember(workspaceId) || isSuperAdmin();
-        allow write: if isActiveMember(workspaceId);
+        allow write: if isWsWriter(workspaceId);
       }
 
       match /migrationRuns/{runId} {

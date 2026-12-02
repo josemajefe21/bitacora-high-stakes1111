@@ -43,7 +43,7 @@ export async function ensureWorkspace(db, firebaseNs, {
   });
 
   batch.set(ref.collection('settings').doc('general'), {
-    timezone: 'America/Argentina/Buenos_Aires',
+    timezone: 'America/Argentina/Tucuman',
     updatedAt: firebaseNs.firestore.FieldValue.serverTimestamp()
   });
 
