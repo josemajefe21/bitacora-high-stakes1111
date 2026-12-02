@@ -17,8 +17,11 @@ import {
   renderKanban,
   renderAlertsCenter,
   renderQuickTicketForm,
+  renderShiftNotesPreview,
+  renderWorkLogTable,
   filterSortTickets
 } from '../tickets/ui.js';
+import { previewShiftNotes } from '../parsers/shiftNotes.js';
 import { computeTeamStats, dueDateCompliance } from '../analytics/teamStats.js';
 import { generateDueOccurrences, listTemplates } from '../team/recurring.js';
 import {
@@ -243,11 +246,13 @@ async function refreshView(view) {
 export function refreshOperations() {
   const metrics = document.getElementById('opsMetrics');
   const list = document.getElementById('opsTicketList');
+  const workLog = document.getElementById('opsWorkLog');
   const kanban = document.getElementById('opsKanban');
   const todayBox = document.getElementById('opsAgendaToday');
   if (!metrics || !list) return;
   const filtered = filterSortTickets(state.tickets, readOpsFilters());
   metrics.innerHTML = renderOpsMetrics(state.tickets);
+  if (workLog) workLog.innerHTML = renderWorkLogTable(filtered, membersByUid());
   list.innerHTML = filtered.map((t) => renderTicketCard(t, membersByUid(), state.agingSettings)).join('') || '<p class="panel-lead">Sin tickets</p>';
   if (kanban) kanban.innerHTML = renderKanban(filtered, membersByUid(), state.agingSettings);
   if (todayBox) {
@@ -433,26 +438,90 @@ export function openQuickTicketModal() {
   const modal = document.getElementById('quickTicketModal');
   const body = document.getElementById('quickTicketModalBody');
   if (!modal || !body) return;
-  // Actividad operativa de la institución: no exige bitácora técnica ni cepas
+  // Diario operativo: sin bitácora técnica, sin vege/flora
   ensureCannaVitalWorkspace().catch(() => {});
   body.innerHTML = `
-    <p class="panel-lead" style="margin:0 0 0.75rem">Registro operativo de la institución. No requiere bitácora de cultivo ni cepas.</p>
     <div class="form-actions" style="margin-bottom:0.75rem;display:flex;gap:0.5rem;flex-wrap:wrap">
-      <button type="button" class="btn btn-secondary btn-sm" id="switchToAgendaFromQuick">En su lugar: actividad de Agenda</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="switchToAgendaFromQuick">Programar en Agenda</button>
     </div>
     ${renderQuickTicketForm()}
   `;
   modal.hidden = false;
+
+  const today = calendarDate();
+  const dateInput = document.getElementById('shiftNotesDate');
+  if (dateInput && !dateInput.value) dateInput.value = today;
+  const manualDate = document.querySelector('#quickTicketForm [name="executionDate"]');
+  if (manualDate && !manualDate.value) manualDate.value = today;
+
   document.getElementById('switchToAgendaFromQuick')?.addEventListener('click', () => {
     modal.hidden = true;
     if (typeof window.setAppView === 'function') window.setAppView('agenda');
     openAgendaForm();
   });
+  document.getElementById('quickTicketCancel').onclick = () => { modal.hidden = true; };
+
+  const previewBox = document.getElementById('shiftNotesPreview');
+  const refreshPreview = () => {
+    const notes = document.getElementById('shiftNotesText')?.value || '';
+    const executionDate = document.getElementById('shiftNotesDate')?.value || today;
+    const { preview } = previewShiftNotes(notes, { executionDate });
+    if (!previewBox) return;
+    previewBox.hidden = !notes.trim();
+    previewBox.innerHTML = renderShiftNotesPreview(preview);
+    return preview;
+  };
+  document.getElementById('shiftNotesPreviewBtn')?.addEventListener('click', () => {
+    const preview = refreshPreview();
+    if (!preview?.length) showToast('Escribí o pegá las notas de la jornada');
+  });
+
+  document.getElementById('shiftNotesForm')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const notes = document.getElementById('shiftNotesText')?.value || '';
+    const executionDate = document.getElementById('shiftNotesDate')?.value || today;
+    const { preview } = previewShiftNotes(notes, { executionDate });
+    if (!preview.length) {
+      showToast('Escribí o pegá las notas de la jornada');
+      return;
+    }
+    refreshPreview();
+    try {
+      if (!state.workspace) await ensureCannaVitalWorkspace();
+      setSyncStatus('pending');
+      const actor = currentUser();
+      for (const item of preview) {
+        await createTicket(db(), firebaseNs(), state.workspaceId, {
+          title: item.title,
+          description: item.description,
+          type: item.type,
+          categoryId: item.categoryId,
+          priority: item.priority,
+          status: item.status,
+          result: item.result,
+          executionDate: item.executionDate,
+          executorUids: item.status === 'completado' ? [actor.uid] : []
+        }, actor);
+      }
+      state.tickets = await listTickets(db(), state.workspaceId);
+      setSyncStatus('synced');
+      modal.hidden = true;
+      showToast(`Jornada registrada: ${preview.length} ticket${preview.length === 1 ? '' : 's'}`);
+      if (typeof window.setAppView === 'function') window.setAppView('operaciones');
+      refreshOperations();
+    } catch (err) {
+      setSyncStatus('error');
+      showToast(err.message || 'No se pudo generar el reporte');
+    }
+  });
+
   const form = document.getElementById('quickTicketForm');
+  if (!form) return;
   const done = form.querySelector('[name="alreadyDone"]');
   const doneFields = document.getElementById('quickTicketDoneFields');
-  done.addEventListener('change', () => { doneFields.hidden = !done.checked; });
-  document.getElementById('quickTicketCancel').onclick = () => { modal.hidden = true; };
+  done?.addEventListener('change', () => {
+    if (doneFields) doneFields.hidden = !done.checked;
+  });
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     const fd = new FormData(form);

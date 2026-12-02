@@ -111,23 +111,114 @@ export function renderQuickTicketForm() {
   const catOpts = INITIAL_CATEGORIES.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
   const priOpts = PRIORITIES.map((p) => `<option value="${p}">${p}</option>`).join('');
   return `
-    <form id="quickTicketForm" class="panel-card" style="display:grid;gap:0.75rem">
-      <h3>Registrar actividad</h3>
-      <label>Título<input name="title" required maxlength="120"></label>
-      <label>Tipo<select name="type">${typeOpts}</select></label>
-      <label>Categoría<select name="categoryId">${catOpts}</select></label>
-      <label>Prioridad<select name="priority">${priOpts}</select></label>
-      <label>Descripción<textarea name="description" rows="3"></textarea></label>
-      <label><input type="checkbox" name="alreadyDone"> Ya se realizó (completar ahora)</label>
-      <div id="quickTicketDoneFields" hidden>
-        <label>Resultado<textarea name="result" rows="2"></textarea></label>
-        <label>Fecha de ejecución<input type="date" name="executionDate"></label>
+    <div class="panel-card" style="display:grid;gap:1rem;max-width:42rem">
+      <div>
+        <h3 style="margin:0 0 0.35rem">Diario de trabajos</h3>
+        <p class="panel-lead" style="margin:0">Una sola bitácora operativa. Pegá lo que hiciste (sin separar vege/flora). El sistema arma el reporte y los tickets.</p>
       </div>
-      <div class="form-actions">
-        <button type="submit" class="btn btn-primary">Guardar</button>
-        <button type="button" class="btn btn-ghost" id="quickTicketCancel">Cancelar</button>
+      <form id="shiftNotesForm" style="display:grid;gap:0.75rem">
+        <label>Fecha de la jornada<input type="date" name="executionDate" id="shiftNotesDate"></label>
+        <label>Notas libres
+          <textarea name="notes" id="shiftNotesText" rows="10" placeholder="Ejemplo:&#10;Miércoles día compartido en Córdoba — riego con agua sin cloro flora y vege, se enfrascó Hell's Slapz&#10;&#10;Actividad compartida&#10;&#10;Gestiono números en Cannavital para dispensas…"></textarea>
+        </label>
+        <div id="shiftNotesPreview" class="shift-notes-preview" hidden></div>
+        <div class="form-actions" style="flex-wrap:wrap">
+          <button type="button" class="btn btn-secondary" id="shiftNotesPreviewBtn">Vista previa</button>
+          <button type="submit" class="btn btn-primary">Generar reporte y tickets</button>
+          <button type="button" class="btn btn-ghost" id="quickTicketCancel">Cancelar</button>
+        </div>
+      </form>
+      <details>
+        <summary style="cursor:pointer;font-weight:600">Ticket manual (uno solo)</summary>
+        <form id="quickTicketForm" style="display:grid;gap:0.75rem;margin-top:0.75rem">
+          <label>Título<input name="title" required maxlength="120"></label>
+          <label>Tipo<select name="type">${typeOpts}</select></label>
+          <label>Categoría<select name="categoryId">${catOpts}</select></label>
+          <label>Prioridad<select name="priority">${priOpts}</select></label>
+          <label>Descripción<textarea name="description" rows="3"></textarea></label>
+          <label><input type="checkbox" name="alreadyDone" checked> Ya se realizó</label>
+          <div id="quickTicketDoneFields">
+            <label>Resultado<textarea name="result" rows="2"></textarea></label>
+            <label>Fecha de ejecución<input type="date" name="executionDate"></label>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Guardar ticket</button>
+          </div>
+        </form>
+      </details>
+    </div>
+  `;
+}
+
+const CAT_LABELS = Object.fromEntries(INITIAL_CATEGORIES.map((c) => [c.id, c.name]));
+
+export function renderShiftNotesPreview(items) {
+  if (!items?.length) return '<p class="panel-lead">Nada para generar.</p>';
+  return `
+    <p class="panel-lead" style="margin:0 0 0.5rem">Se van a crear <strong>${items.length}</strong> registro${items.length === 1 ? '' : 's'}:</p>
+    <ul class="shift-notes-preview-list">
+      ${items.map((item) => `
+        <li>
+          <strong>${escapeHtml(item.title)}</strong>
+          <span class="admin-status">${escapeHtml(item.type)}</span>
+          <span>${escapeHtml(CAT_LABELS[item.categoryId] || item.categoryId)}</span>
+          <span>${escapeHtml(item.status)}</span>
+        </li>`).join('')}
+    </ul>
+  `;
+}
+
+/** Tabla única desplegable de trabajos (sin vege/flora). */
+export function renderWorkLogTable(tickets, membersByUid = {}) {
+  const list = (tickets || [])
+    .filter((t) => !t.archived)
+    .slice()
+    .sort((a, b) => {
+      const da = a.executionDate || a.createdAtClient || '';
+      const db = b.executionDate || b.createdAtClient || '';
+      return String(db).localeCompare(String(da));
+    });
+
+  if (!list.length) {
+    return '<p class="panel-lead">Todavía no hay trabajos. Usá <strong>+ Actividad</strong> y pegá las notas del día.</p>';
+  }
+
+  return `
+    <div class="work-log" role="table" aria-label="Trabajos de la institución">
+      <div class="work-log-head" role="row">
+        <span>Fecha</span>
+        <span>Trabajo</span>
+        <span>Estado</span>
+        <span>Área</span>
       </div>
-    </form>
+      ${list.map((t) => {
+        const who = membersByUid[t.createdByUid]?.displayName
+          || membersByUid[t.assigneeUid]?.displayName
+          || '';
+        const date = t.executionDate || (t.createdAtClient ? String(t.createdAtClient).slice(0, 10) : '—');
+        const body = [t.description, t.result].filter(Boolean).join('\n\n') || 'Sin detalle';
+        return `
+          <details class="work-log-row" data-ticket-id="${escapeAttr(t.id)}">
+            <summary>
+              <span class="work-log-date">${escapeHtml(date)}</span>
+              <span class="work-log-title">
+                <span class="ticket-code">${escapeHtml(t.code || '')}</span>
+                ${escapeHtml(t.title || 'Sin título')}
+              </span>
+              <span class="admin-status">${escapeHtml(STATUS_LABELS[t.status] || t.status)}</span>
+              <span class="work-log-cat">${escapeHtml(CAT_LABELS[t.categoryId] || t.categoryId || 'general')}</span>
+            </summary>
+            <div class="work-log-body">
+              <pre class="work-log-text">${escapeHtml(body)}</pre>
+              <div class="ops-filters" style="font-size:0.85rem;color:var(--text-muted)">
+                <span>Tipo: ${escapeHtml(t.type || '')}</span>
+                <span>Prioridad: ${escapeHtml(t.priority || 'media')}</span>
+                ${who ? `<span>Quién: ${escapeHtml(who)}</span>` : ''}
+              </div>
+            </div>
+          </details>`;
+      }).join('')}
+    </div>
   `;
 }
 

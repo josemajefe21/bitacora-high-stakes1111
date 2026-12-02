@@ -1829,20 +1829,21 @@
                   <input type="date" id="date" onfocus="this.showPicker()" />
                 </div>
 
-                <div class="stage-bar" id="stageBar" role="group" aria-label="Etapa de cultivo">
-                  <button type="button" class="stage-btn stage-selected" id="btn-vege" onclick="setStage('vege')" aria-pressed="true">
-                    <svg class="icon"><use href="#i-sprout"></use></svg> Vegetativo <span class="stage-count" id="count-vege"></span>
+                <div class="stage-bar" id="stageBar" role="group" aria-label="Vista de bitácora técnica">
+                  <button type="button" class="stage-btn stage-selected" id="btn-general" onclick="setStage('general')" aria-pressed="true">
+                    <svg class="icon"><use href="#i-book-open"></use></svg> Trabajos <span class="stage-count" id="count-general"></span>
+                  </button>
+                  <button type="button" class="stage-btn" id="btn-vege" onclick="setStage('vege')" aria-pressed="false">
+                    <svg class="icon"><use href="#i-sprout"></use></svg> Solo vege <span class="stage-count" id="count-vege"></span>
                   </button>
                   <button type="button" class="stage-btn" id="btn-flora" onclick="setStage('flora')" aria-pressed="false">
-                    <svg class="icon"><use href="#i-flower-2"></use></svg> Floración <span class="stage-count" id="count-flora"></span>
-                  </button>
-                  <button type="button" class="stage-btn" id="btn-general" onclick="setStage('general')" aria-pressed="false">
-                    <svg class="icon"><use href="#i-book-open"></use></svg> General <span class="stage-count" id="count-general"></span>
+                    <svg class="icon"><use href="#i-flower-2"></use></svg> Solo flora <span class="stage-count" id="count-flora"></span>
                   </button>
                   <button type="button" class="stage-btn" id="btn-problems" onclick="setStage('problems')" aria-pressed="false">
                     <svg class="icon"><use href="#i-triangle-alert"></use></svg> Problemas <span class="stage-count" id="count-problems"></span>
                   </button>
                 </div>
+                <p class="panel-lead" id="trabajosHint" style="margin:0 0 0.75rem">Vista unificada: todo el trabajo en una sola tabla. Vege/flora solo filtran el historial técnico; las actividades de institución van en <strong>Ops / + Actividad</strong>.</p>
 
                 <div id="floraStartContainer" style="display:none;">
                   <div id="floraStartPrompt" class="field">
@@ -2087,10 +2088,21 @@
         </div>
       </div>
       <div id="opsMetrics" class="ops-metrics"></div>
-      <h3>Lista</h3>
-      <div id="opsTicketList" class="alerts-panel"></div>
-      <h3>Kanban</h3>
-      <div id="opsKanban"></div>
+      <div class="ops-toolbar" style="margin-top:0.5rem">
+        <div>
+          <h3 style="margin:0">Tabla de trabajos</h3>
+          <p class="panel-lead" style="margin:0.25rem 0 0">Una sola lista desplegable — sin separar vegetativo/floración. Tocá una fila para ver el detalle y el ticket/reporte.</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" onclick="window.BHS && BHS.openQuickTicketModal()">+ Registrar jornada</button>
+      </div>
+      <div id="opsWorkLog" class="work-log-wrap"></div>
+      <details class="ops-secondary">
+        <summary>Vista cards y kanban</summary>
+        <h3>Lista</h3>
+        <div id="opsTicketList" class="alerts-panel"></div>
+        <h3>Kanban</h3>
+        <div id="opsKanban"></div>
+      </details>
     </section>
 
     <section id="teamPanel" class="ops-shell panel-card" aria-label="Equipo">
@@ -2447,7 +2459,7 @@
     let userBitacoras = [];         // ✅ DECLARACIÓN GLOBAL ÚNICA  
     let selectedBitacora = null;
     let selectedMood = null;
-    let selectedStage = 'vege';
+    let selectedStage = 'general';
     let didWater = false;
     let tipoLuz = '';
     let luces = [];
@@ -2542,19 +2554,20 @@
     }
 
     function preferredStage(bitacora) {
-      const entries = bitacora && bitacora.entries || {};
-      let stage = 'vege';
-      let latest = '';
-      ['vege', 'flora', 'general', 'problems'].forEach((name) => {
-        (entries[name] || []).forEach((entry) => {
-          const date = entry && entry.date || '';
-          if (date > latest) {
-            latest = date;
-            stage = name;
-          }
-        });
+      // Vista unificada por defecto: no forzar vege/flora
+      if (bitacora && Array.isArray(bitacora.problems) && bitacora.problems.length && !getUnifiedEntriesFor(bitacora).length) {
+        return 'problems';
+      }
+      return 'general';
+    }
+
+    function getUnifiedEntriesFor(bitacora) {
+      if (!bitacora?.entries) return [];
+      const out = [];
+      ['general', 'vege', 'flora'].forEach((stage) => {
+        (bitacora.entries[stage] || []).forEach((e) => out.push({ ...e, _stage: stage }));
       });
-      return stage;
+      return out;
     }
 
     function preferredBitacora(list) {
@@ -2578,9 +2591,16 @@
     function refreshStageCounts() {
       ['vege', 'flora', 'general', 'problems'].forEach((stage) => {
         const badge = document.getElementById('count-' + stage);
-        const total = selectedBitacora && Array.isArray(selectedBitacora.entries?.[stage])
-          ? selectedBitacora.entries[stage].length
-          : 0;
+        let total = 0;
+        if (selectedBitacora) {
+          if (stage === 'general') {
+            total = getUnifiedEntries().length;
+          } else if (stage === 'problems') {
+            total = Array.isArray(selectedBitacora.problems) ? selectedBitacora.problems.length : 0;
+          } else if (Array.isArray(selectedBitacora.entries?.[stage])) {
+            total = selectedBitacora.entries[stage].length;
+          }
+        }
         if (badge) badge.textContent = total ? '(' + total + ')' : '';
       });
     }
@@ -4749,15 +4769,27 @@
       }
     }
 
+    function getUnifiedEntries() {
+      return getUnifiedEntriesFor(selectedBitacora)
+        .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    }
+
     function renderHistory() {
-      const entries = getEntries().sort((a,b) => new Date(b.date) - new Date(a.date));
+      const entries = (selectedStage === 'general' ? getUnifiedEntries() : getEntries())
+        .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
       const container = document.getElementById('history');
       container.innerHTML = '';
       const floraStart = selectedBitacora?.floraStart;
 
+      if (!entries.length) {
+        container.innerHTML = '<p class="panel-lead">Sin registros todavía. Para el trabajo diario de la institución usá <strong>+ Actividad</strong> (Ops).</p>';
+        return;
+      }
+
       entries.forEach(e => {
         let diaFlora = '';
-        if (selectedStage === 'flora' && floraStart) {
+        const stageTag = e._stage || selectedStage;
+        if ((stageTag === 'flora' || selectedStage === 'flora') && floraStart) {
           const start = parseLocalDate(floraStart);
           const actual = parseLocalDate(e.date);
           if (start && actual) {
@@ -4767,28 +4799,29 @@
         }
 
         const moodEmoji = moodStates.find(m => m.value === e.mood)?.icon || '';
-        const div = document.createElement('div');
-        div.className = 'entry';
         const moodLabel = moodStates.find(m => m.value === e.mood)?.label || '';
         const waterLine = e.didWater
           ? `Sí${e.waterAmount ? ' · ' + e.waterAmount : ''}${e.nutrients ? ' · ' + e.nutrients : ''}${e.ph ? ' · pH ' + e.ph : ''}${e.ec ? ' · EC ' + e.ec : ''}`
           : 'No';
-        div.innerHTML = `
-          <div class="entry-top">
+        const stageLabel = stageTag === 'vege' ? 'Vege' : stageTag === 'flora' ? 'Flora' : 'Trabajo';
+        const details = document.createElement('details');
+        details.className = 'entry work-entry';
+        details.innerHTML = `
+          <summary class="entry-top">
             <div>
               <strong class="entry-date">${escapeHtml(e.date)}</strong>
               <span class="entry-mood">${moodEmoji} ${escapeHtml(moodLabel)}</span>
-              ${diaFlora ? `<span class="entry-flora">${escapeHtml(diaFlora)}</span>` : ''}
+              <span class="entry-flora">${escapeHtml(stageLabel)}${escapeHtml(diaFlora)}</span>
             </div>
-            <button type="button" class="edit-button" onclick="editEntry('${escapeHtml(e.date)}')">Editar</button>
-          </div>
+            <button type="button" class="edit-button" onclick="event.preventDefault();editEntry('${escapeHtml(e.date)}')">Editar</button>
+          </summary>
           <dl class="entry-grid">
             <div><dt>Tareas</dt><dd>${escapeHtml(e.tasks || '—')}</dd></div>
             <div><dt>Riego</dt><dd>${escapeHtml(waterLine)}</dd></div>
             <div><dt>Problemas</dt><dd>${escapeHtml(e.issues || '—')}</dd></div>
             <div><dt>Notas</dt><dd>${escapeHtml(e.notes || '—')}</dd></div>
           </dl>`;
-        container.appendChild(div);
+        container.appendChild(details);
       });
     }
 
@@ -5240,15 +5273,18 @@
       floraStartContainer.style.display = stage === 'flora' ? 'block' : 'none';
       if (stage === 'flora') syncFloraStartUI();
       
+      const trabajosHint = document.getElementById('trabajosHint');
+      if (trabajosHint) trabajosHint.style.display = stage === 'general' ? 'block' : 'none';
+
       if (stage === 'general') {
-        console.log('📊 Cambiando a sección GENERAL');
+        console.log('📊 Cambiando a sección TRABAJOS (unificada)');
         bitacoraInfo.style.display = 'block';
         problemsSection.style.display = 'none';
-        if (entryForm) entryForm.style.display = 'none';
+        // Formulario disponible también en la vista unificada
+        if (entryForm) entryForm.style.display = '';
+        document.getElementById('registroCard')?.classList.add('is-entry');
         renderBitacoraInfo();
-        // 🎯 FORZAR ACTUALIZACIÓN DEL RESUMEN SEMANAL
         setTimeout(() => {
-          console.log('🔄 Actualizando resumen semanal para GENERAL...');
           updateWeeklySummary();
         }, 100);
       } else if (stage === 'problems') {
