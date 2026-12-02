@@ -12,7 +12,7 @@ function minimize(text) {
     .slice(0, 3500);
 }
 
-module.exports = async function handler(req, res) {
+export default async function handler(req, res) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
     return;
@@ -88,4 +88,4 @@ Texto:\n${text}`;
   } catch (err) {
     res.status(500).json({ aiAvailable: true, error: err.message || 'Error interno' });
   }
-};
+}
